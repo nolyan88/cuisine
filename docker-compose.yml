@@ -1,0 +1,12 @@
+services:
+  cuisine:
+    build: https://github.com/nolyan88/cuisine.git#main
+    container_name: cuisine
+    restart: unless-stopped
+    ports:
+      - "8085:8080"
+    environment:
+      ADMIN_USER: admin
+      ADMIN_PASSWORD: ChangeMoi-Maintenant-123
+    volumes:
+      - /volume1/docker/cuisine/data:/data
