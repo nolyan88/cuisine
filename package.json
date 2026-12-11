@@ -1,6 +1,6 @@
 {
   "name": "cuisine",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,7 @@
     "@fastify/static": "^7.0.4",
     "better-sqlite3": "^11.3.0",
     "bcryptjs": "^2.4.3",
+    "cheerio": "^1.0.0",
     "fastify": "^4.28.1"
   }
 }
