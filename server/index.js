@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import { db, DATA_DIR } from './db.js';
 import { ensureAdmin, login, logout, userFromToken, createUser, changePassword } from './auth.js';
 import recipesRoutes from './routes/recipes.js';
+import adminRoutes from './routes/admin.js';
+import { startScheduler } from './scheduler.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -96,6 +98,8 @@ app.post('/api/admin/users/:id/password', { preHandler: app.requireAdmin }, asyn
 
 // --- Routes métier ---
 await app.register(recipesRoutes);
+await app.register(adminRoutes);
+startScheduler(app.log);
 
 // --- Images locales et front ---
 await app.register(fastifyStatic, {
