@@ -5,8 +5,8 @@ export const session = reactive({ user: null, ready: false });
 
 export async function loadSession() {
   try {
-    const r = await api.get('/api/me');
-    session.user = r.user || r;
+    const r = await api.get('/api/auth/me');
+    session.user = r?.user || r || null;
   } catch {
     session.user = null;
   }
@@ -14,11 +14,11 @@ export async function loadSession() {
 }
 
 export async function doLogin(username, password) {
-  const r = await api.post('/api/login', { username, password });
+  const r = await api.post('/api/auth/login', { username, password });
   session.user = r.user || r;
 }
 
 export async function doLogout() {
-  await api.post('/api/logout');
+  await api.post('/api/auth/logout');
   session.user = null;
 }
