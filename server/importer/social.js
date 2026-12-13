@@ -3,6 +3,8 @@ import { downloadImage } from './images.js';
 import { guessAisle } from '../aisles.js';
 
 const UA = 'Mozilla/5.0 (compatible; CuisineBot/1.0)';
+const DEFAULT_BASE = 'https://api.mammouth.ai/v1';
+const DEFAULT_MODEL = 'gpt-4.1';
 
 export function isSocialUrl(url) {
   try {
@@ -70,17 +72,22 @@ Règles : n'invente RIEN. Si le texte ne contient pas assez d'informations pour 
 qty est un nombre ou null, unit une chaîne courte ("g", "ml", "c. à soupe", "" ...). timer_seconds uniquement si une durée explicite figure dans l'étape, sinon null. Écris en français.`;
 
 async function structureWithAI(text) {
-  const key = getSetting('anthropic_key', '') || process.env.ANTHROPIC_API_KEY || '';
+  const key = getSetting('ai_key', '') || process.env.AI_API_KEY || '';
   if (!key) throw new Error('Clé API IA manquante (à saisir dans Import → Réglages IA)');
-  const model = getSetting('ai_model', '') || 'claude-3-5-haiku-latest';
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
+  const base = (getSetting('ai_base_url', '') || DEFAULT_BASE).replace(/\/+$/, '');
+  const model = getSetting('ai_model', '') || DEFAULT_MODEL;
+
+  const res = await fetch(`${base}/chat/completions`, {
     method: 'POST',
-    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model,
+      temperature: 0,
       max_tokens: 2000,
-      system: PROMPT,
-      messages: [{ role: 'user', content: text }],
+      messages: [
+        { role: 'system', content: PROMPT },
+        { role: 'user', content: text },
+      ],
     }),
     signal: AbortSignal.timeout(60000),
   });
@@ -89,7 +96,7 @@ async function structureWithAI(text) {
     throw new Error(`API IA ${res.status} : ${t.slice(0, 200)}`);
   }
   const data = await res.json();
-  const out = data.content?.map((c) => c.text || '').join('') || '';
+  const out = data.choices?.[0]?.message?.content || '';
   const m = out.match(/\{[\s\S]*\}/);
   if (!m) throw new Error('Réponse IA illisible');
   return JSON.parse(m[0]);
@@ -121,7 +128,7 @@ export async function importSocial(url) {
     return { ok: false, reason: e.message };
   }
   if (!r?.is_recipe || !Array.isArray(r.ingredients) || r.ingredients.length === 0) {
-    return { ok: false, reason: "La légende ne contient pas de recette complète (ingrédients manquants)" };
+    return { ok: false, reason: 'La légende ne contient pas de recette complète (ingrédients manquants)' };
   }
 
   const thumb = info?.thumbnail_url || meta?.thumbnail_url || null;
