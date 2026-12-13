@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { api } from '../api.js';
 
 const props = defineProps({ id: String });
@@ -9,13 +9,15 @@ const have = ref({});
 const msg = ref('');
 const me = ref(null);
 
-// Édition (admin)
+// Édition (admin) : enregistrement automatique
 const editing = ref(false);
 const draftTitle = ref('');
 const draftIng = ref([]);
 const draftSteps = ref([]);
-const saving = ref(false);
+const saveState = ref(''); // '', 'saving', 'saved', 'error'
 const saveMsg = ref('');
+let timer = null;
+let pending = false;
 
 const norm = (s) => String(s || '').trim().toLowerCase();
 
@@ -76,6 +78,13 @@ onMounted(async () => {
   }
 });
 
+onBeforeUnmount(() => {
+  if (timer) {
+    clearTimeout(timer);
+    if (pending) flush();
+  }
+});
+
 async function toggle(i) {
   have.value[i.id] = !have.value[i.id];
 }
@@ -97,13 +106,70 @@ async function addMissing() {
   msg.value = `✅ ${items.length} ingrédient(s) ajouté(s) à la liste de courses`;
 }
 
+// ---- Édition avec enregistrement automatique ----
 function startEdit() {
   draftTitle.value = r.value.title || '';
   draftIng.value = r.value.ingredients.map((i) => ({ qty: i.qty ?? '', unit: i.unit || '', name: i.name || '' }));
   if (!draftIng.value.length) draftIng.value.push({ qty: '', unit: '', name: '' });
   draftSteps.value = r.value.steps.map((s) => ({ text: s.text || '', timer_seconds: s.timer_seconds || null }));
+  saveState.value = '';
   saveMsg.value = '';
   editing.value = true;
+}
+
+function parseQty(q) {
+  if (q === '' || q == null) return null;
+  const n = Number(String(q).replace(',', '.'));
+  return isNaN(n) ? null : n;
+}
+
+async function flush() {
+  pending = false;
+  saveState.value = 'saving';
+  saveMsg.value = '';
+  try {
+    const title = String(draftTitle.value).trim();
+    const ingredients = draftIng.value
+      .filter((i) => String(i.name).trim())
+      .map((i) => ({ qty: parseQty(i.qty), unit: String(i.unit || '').trim(), name: String(i.name).trim() }));
+    const steps = draftSteps.value
+      .filter((s) => String(s.text).trim())
+      .map((s) => ({ text: String(s.text).trim(), timer_seconds: s.timer_seconds ? Number(s.timer_seconds) : null }));
+
+    // Le titre passe par la route complète (qui conserve les autres champs)
+    if (title && title !== r.value.title) {
+      const b = r.value;
+      await api.put(`/api/recipes/${props.id}`, {
+        title,
+        description: b.description,
+        image: b.image,
+        category: b.category,
+        diet: b.diet,
+        difficulty: b.difficulty,
+        prep_minutes: b.prep_minutes,
+        cook_minutes: b.cook_minutes,
+        servings: b.servings,
+        tags: b.tags,
+        ingredients,
+        steps,
+      });
+      r.value.title = title;
+    } else {
+      await api.put(`/api/recipes/${props.id}/content`, { ingredients, steps });
+    }
+    saveState.value = 'saved';
+  } catch (e) {
+    saveState.value = 'error';
+    saveMsg.value = e.message || 'Erreur';
+  }
+}
+
+// À appeler après chaque modification : enregistre ~1 s après la dernière frappe
+function schedule() {
+  pending = true;
+  saveState.value = 'saving';
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(flush, 1000);
 }
 
 function addIngRow() {
@@ -111,55 +177,26 @@ function addIngRow() {
 }
 function removeIngRow(n) {
   draftIng.value.splice(n, 1);
+  schedule();
 }
 function addStepRow() {
   draftSteps.value.push({ text: '', timer_seconds: null });
 }
 function removeStepRow(n) {
   draftSteps.value.splice(n, 1);
+  schedule();
 }
 
-async function saveEdit() {
-  saving.value = true;
-  saveMsg.value = '';
+async function finishEdit() {
+  if (timer) clearTimeout(timer);
+  if (pending) await flush();
+  if (saveState.value === 'error') return;
+  editing.value = false;
   try {
-    const title = String(draftTitle.value).trim();
-    if (!title) {
-      saveMsg.value = '⚠️ Le titre ne peut pas être vide';
-      saving.value = false;
-      return;
-    }
-    const ingredients = draftIng.value
-      .filter((i) => String(i.name).trim())
-      .map((i) => ({
-        qty: i.qty === '' || i.qty == null || isNaN(Number(String(i.qty).replace(',', '.'))) ? null : Number(String(i.qty).replace(',', '.')),
-        unit: String(i.unit || '').trim(),
-        name: String(i.name).trim(),
-      }));
-    const steps = draftSteps.value
-      .filter((s) => String(s.text).trim())
-      .map((s) => ({ text: String(s.text).trim(), timer_seconds: s.timer_seconds ? Number(s.timer_seconds) : null }));
-    const b = r.value;
-    await api.put(`/api/recipes/${props.id}`, {
-      title,
-      description: b.description,
-      image: b.image,
-      category: b.category,
-      diet: b.diet,
-      difficulty: b.difficulty,
-      prep_minutes: b.prep_minutes,
-      cook_minutes: b.cook_minutes,
-      servings: b.servings,
-      tags: b.tags,
-      ingredients,
-      steps,
-    });
     await load();
-    editing.value = false;
   } catch (e) {
-    saveMsg.value = '⚠️ ' + (e.message || 'Erreur');
+    error.value = e.message;
   }
-  saving.value = false;
 }
 </script>
 
@@ -206,20 +243,20 @@ async function saveEdit() {
         <button class="btn-ghost" @click="startEdit">✏️ Modifier la recette</button>
       </div>
 
-      <!-- Mode édition -->
+      <!-- Mode édition : tout s'enregistre automatiquement -->
       <section v-if="editing" class="card space-y-5 p-5">
         <div>
           <h2 class="mb-2 font-semibold">Titre</h2>
-          <input v-model="draftTitle" class="input w-full" placeholder="Titre de la recette" />
+          <input v-model="draftTitle" class="input w-full" placeholder="Titre de la recette" @input="schedule" />
         </div>
 
         <div>
           <h2 class="mb-2 font-semibold">Ingrédients</h2>
           <div class="space-y-2">
             <div v-for="(i, n) in draftIng" :key="n" class="flex gap-2">
-              <input v-model="i.qty" class="input w-20" placeholder="Qté" inputmode="decimal" />
-              <input v-model="i.unit" class="input w-28" placeholder="Unité" />
-              <input v-model="i.name" class="input w-full" placeholder="Ingrédient (ex : farine)" />
+              <input v-model="i.qty" class="input w-20" placeholder="Qté" inputmode="decimal" @input="schedule" />
+              <input v-model="i.unit" class="input w-28" placeholder="Unité" @input="schedule" />
+              <input v-model="i.name" class="input w-full" placeholder="Ingrédient (ex : farine)" @input="schedule" />
               <button class="btn-ghost" type="button" title="Supprimer" @click="removeIngRow(n)">✕</button>
             </div>
           </div>
@@ -231,7 +268,7 @@ async function saveEdit() {
           <div class="space-y-2">
             <div v-for="(s, n) in draftSteps" :key="n" class="flex gap-2">
               <span class="pt-2 font-bold text-brand-600">{{ n + 1 }}</span>
-              <textarea v-model="s.text" rows="2" class="input w-full" placeholder="Décris l'étape"></textarea>
+              <textarea v-model="s.text" rows="2" class="input w-full" placeholder="Décris l'étape" @input="schedule"></textarea>
               <button class="btn-ghost" type="button" title="Supprimer" @click="removeStepRow(n)">✕</button>
             </div>
           </div>
@@ -239,9 +276,13 @@ async function saveEdit() {
         </div>
 
         <div class="flex items-center gap-3">
-          <button class="btn-primary" :disabled="saving" @click="saveEdit">{{ saving ? 'Enregistrement…' : '💾 Enregistrer' }}</button>
-          <button class="btn-ghost" :disabled="saving" @click="editing = false">Annuler</button>
-          <span v-if="saveMsg" class="text-sm">{{ saveMsg }}</span>
+          <button class="btn-primary" @click="finishEdit">✔ Terminer</button>
+          <span class="text-sm text-stone-500">
+            <template v-if="saveState === 'saving'">Enregistrement…</template>
+            <template v-else-if="saveState === 'saved'">Enregistré ✓</template>
+            <template v-else-if="saveState === 'error'"><span class="text-red-600">⚠️ {{ saveMsg }}</span></template>
+            <template v-else>Les modifications s'enregistrent automatiquement</template>
+          </span>
         </div>
       </section>
 
