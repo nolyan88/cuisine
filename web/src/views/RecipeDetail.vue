@@ -94,6 +94,15 @@ async function remember(i) {
   else await api.post('/api/pantry/remove', { name: i.name });
 }
 
+// Décoche toutes les cases de cette recette et les retire du garde-manger
+async function resetChecks() {
+  for (const i of r.value.ingredients) {
+    if (have.value[i.id]) await api.post('/api/pantry/remove', { name: i.name });
+    have.value[i.id] = false;
+  }
+  msg.value = '';
+}
+
 async function addMissing() {
   const items = r.value.ingredients
     .filter((i) => !have.value[i.id])
@@ -288,7 +297,17 @@ async function finishEdit() {
 
       <div v-else class="grid gap-6 md:grid-cols-3">
         <section class="card p-5 md:col-span-1">
-          <h2 class="mb-1 font-semibold">Ingrédients ({{ r.servings }} pers.)</h2>
+          <div class="mb-1 flex items-center justify-between gap-2">
+            <h2 class="font-semibold">Ingrédients ({{ r.servings }} pers.)</h2>
+            <button
+              v-if="r.ingredients.length"
+              type="button"
+              class="text-xs text-brand-600 underline"
+              @click="resetChecks"
+            >
+              ↺ Réinitialiser les cases
+            </button>
+          </div>
           <p v-if="r.ingredients.length" class="mb-3 text-xs text-stone-500">Coche ce que tu as déjà à la maison.</p>
           <p v-else class="mb-3 text-sm text-stone-500">
             Aucun ingrédient pour l'instant.<span v-if="isAdmin"> Utilise « Modifier la recette » pour les saisir.</span>
