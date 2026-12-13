@@ -44,7 +44,11 @@ const DEFAULTS = {
   fontSize: 16,
 };
 
-export const theme = reactive({ ...DEFAULTS, custom: { ...DEFAULTS.custom }, bgCustom: { ...DEFAULTS.bgCustom } });
+export const theme = reactive({
+  ...DEFAULTS,
+  custom: { ...DEFAULTS.custom },
+  bgCustom: { ...DEFAULTS.bgCustom },
+});
 
 const RADII = { carre: 4, doux: 16, rond: 28 };
 const CARDS = {
@@ -92,6 +96,11 @@ export function resetTheme() {
     custom: { ...DEFAULTS.custom },
     bgCustom: { ...DEFAULTS.bgCustom },
   });
+  applyTheme();
+}
+
+// Charge le thème au démarrage de l'application
+export function loadTheme() {
   applyTheme();
 }
 
