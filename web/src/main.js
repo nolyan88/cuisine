@@ -5,12 +5,14 @@ import './style.css';
 import Login from './views/Login.vue';
 import Recipes from './views/Recipes.vue';
 import RecipeDetail from './views/RecipeDetail.vue';
+import Admin from './views/Admin.vue';
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: Recipes },
     { path: '/recette/:id', component: RecipeDetail, props: true },
+    { path: '/admin', component: Admin },
     { path: '/login', component: Login },
   ],
 });
