@@ -1,257 +1,122 @@
-<script setup>
-import { ref, computed, onMounted, nextTick } from 'vue';
-import { api } from '../api.js';
+import { db } from '../db.js';
+import { guessAisle } from '../aisles.js';
 
-const props = defineProps({ id: String });
-const r = ref(null);
-const error = ref('');
-const have = ref({});
-const msg = ref('');
-const me = ref(null);
-
-// Édition (admin)
-const editing = ref(false);
-const draftIng = ref([]);
-const draftSteps = ref([]);
-const saving = ref(false);
-const saveMsg = ref('');
-
-const norm = (s) => String(s || '').trim().toLowerCase();
-
-const isAdmin = computed(() => {
-  const u = me.value?.user || me.value;
-  return !!u && (u.is_admin === 1 || u.is_admin === true || u.role === 'admin' || u.admin === 1 || u.admin === true);
-});
-
-const videoKind = computed(() => {
-  const u = r.value?.video_url || '';
-  if (/tiktok\.com/.test(u)) return 'tiktok';
-  if (/instagram\.com/.test(u)) return 'instagram';
-  if (/youtube\.com|youtu\.be/.test(u)) return 'youtube';
-  return '';
-});
-
-const tiktokId = computed(() => {
-  const m = (r.value?.video_url || '').match(/\/video\/(\d+)/);
-  return m ? m[1] : '';
-});
-
-const youtubeId = computed(() => {
-  const u = r.value?.video_url || '';
-  const m =
-    u.match(/youtu\.be\/([\w-]{6,})/) ||
-    u.match(/[?&]v=([\w-]{6,})/) ||
-    u.match(/youtube\.com\/(?:shorts|embed)\/([\w-]{6,})/);
-  return m ? m[1] : '';
-});
-
-const instagramEmbed = computed(() => {
-  const m = (r.value?.video_url || '').match(/instagram\.com\/(p|reel|tv)\/([\w-]+)/);
-  return m ? `https://www.instagram.com/${m[1]}/${m[2]}/embed` : '';
-});
-
-async function load() {
-  r.value = await api.get(`/api/recipes/${props.id}`);
-  const pantry = await api.get('/api/pantry');
-  const set = new Set(pantry);
-  have.value = {};
-  for (const i of r.value.ingredients) have.value[i.id] = set.has(norm(i.name));
+function loadRecipe(id, userId) {
+  const r = db.prepare('SELECT * FROM recipes WHERE id = ?').get(id);
+  if (!r) return null;
+  r.ingredients = db.prepare('SELECT * FROM ingredients WHERE recipe_id = ? ORDER BY position').all(id);
+  r.steps = db.prepare('SELECT * FROM steps WHERE recipe_id = ? ORDER BY position').all(id);
+  r.is_favorite = userId
+    ? !!db.prepare('SELECT 1 FROM favorites WHERE user_id = ? AND recipe_id = ?').get(userId, id)
+    : false;
+  return r;
 }
 
-onMounted(async () => {
-  try {
-    try {
-      me.value = await api.get('/api/auth/me');
-    } catch {}
-    await load();
-    await nextTick();
-    // Le lecteur TikTok est chargé via le script officiel
-    if (videoKind.value === 'tiktok' && !document.getElementById('tiktok-embed-js')) {
-      const s = document.createElement('script');
-      s.id = 'tiktok-embed-js';
-      s.async = true;
-      s.src = 'https://www.tiktok.com/embed.js';
-      document.body.appendChild(s);
+function saveContent(recipeId, ingredients = [], steps = []) {
+  db.prepare('DELETE FROM ingredients WHERE recipe_id = ?').run(recipeId);
+  db.prepare('DELETE FROM steps WHERE recipe_id = ?').run(recipeId);
+  const insIng = db.prepare(
+    'INSERT INTO ingredients (recipe_id, position, qty, unit, name, aisle) VALUES (?, ?, ?, ?, ?, ?)'
+  );
+  ingredients.forEach((i, idx) => {
+    if (!i.name) return;
+    insIng.run(recipeId, idx, i.qty === '' || i.qty == null ? null : Number(i.qty), i.unit || '', i.name, i.aisle || guessAisle(i.name));
+  });
+  const insStep = db.prepare('INSERT INTO steps (recipe_id, position, text, timer_seconds) VALUES (?, ?, ?, ?)');
+  steps.forEach((s, idx) => {
+    if (!s.text) return;
+    insStep.run(recipeId, idx, s.text, s.timer_seconds ? Number(s.timer_seconds) : null);
+  });
+}
+
+export default async function recipesRoutes(app) {
+  // Liste avec filtres : q, category, diet, difficulty, maxTime, favorites
+  app.get('/api/recipes', { preHandler: app.requireUser }, async (req) => {
+    const { q, category, diet, difficulty, maxTime, favorites } = req.query;
+    const where = [];
+    const params = [];
+    if (q) {
+      where.push('(r.title LIKE ? OR r.tags LIKE ?)');
+      params.push(`%${q}%`, `%${q}%`);
     }
-  } catch (e) {
-    error.value = e.message;
-  }
-});
+    if (category) { where.push('r.category = ?'); params.push(category); }
+    if (diet) { where.push('r.diet = ?'); params.push(diet); }
+    if (difficulty) { where.push('r.difficulty = ?'); params.push(difficulty); }
+    if (maxTime) { where.push('(r.prep_minutes + r.cook_minutes) <= ?'); params.push(Number(maxTime)); }
+    if (favorites === '1') {
+      where.push('r.id IN (SELECT recipe_id FROM favorites WHERE user_id = ?)');
+      params.push(req.user.id);
+    }
+    const sql = `SELECT r.id, r.title, r.image, r.category, r.diet, r.difficulty,
+                 r.prep_minutes, r.cook_minutes, r.servings,
+                 EXISTS(SELECT 1 FROM favorites f WHERE f.user_id = ? AND f.recipe_id = r.id) AS is_favorite
+                 FROM recipes r ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+                 ORDER BY r.created_at DESC LIMIT 200`;
+    return db.prepare(sql).all(req.user.id, ...params);
+  });
 
-async function toggle(i) {
-  have.value[i.id] = !have.value[i.id];
+  app.get('/api/filters', { preHandler: app.requireUser }, async () => ({
+    categories: db.prepare("SELECT DISTINCT category AS v FROM recipes WHERE category IS NOT NULL AND category != '' ORDER BY 1").all().map((x) => x.v),
+    diets: db.prepare("SELECT DISTINCT diet AS v FROM recipes WHERE diet IS NOT NULL AND diet != '' ORDER BY 1").all().map((x) => x.v),
+  }));
+
+  app.get('/api/recipes/:id', { preHandler: app.requireUser }, async (req, reply) => {
+    const r = loadRecipe(Number(req.params.id), req.user.id);
+    return r || reply.code(404).send({ error: 'Recette introuvable' });
+  });
+
+  // Création manuelle (admin)
+  app.post('/api/recipes', { preHandler: app.requireAdmin }, async (req, reply) => {
+    const b = req.body || {};
+    if (!b.title) return reply.code(400).send({ error: 'Titre requis' });
+    const info = db
+      .prepare(
+        `INSERT INTO recipes (title, description, image, category, diet, difficulty, prep_minutes, cook_minutes, servings, tags)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(b.title, b.description || '', b.image || null, b.category || '', b.diet || '', b.difficulty || 'moyen',
+        Number(b.prep_minutes) || 0, Number(b.cook_minutes) || 0, Number(b.servings) || 4, b.tags || '');
+    saveContent(info.lastInsertRowid, b.ingredients, b.steps);
+    return loadRecipe(info.lastInsertRowid, req.user.id);
+  });
+
+  // Édition complète (admin)
+  app.put('/api/recipes/:id', { preHandler: app.requireAdmin }, async (req, reply) => {
+    const id = Number(req.params.id);
+    const b = req.body || {};
+    if (!db.prepare('SELECT 1 FROM recipes WHERE id = ?').get(id))
+      return reply.code(404).send({ error: 'Recette introuvable' });
+    db.prepare(
+      `UPDATE recipes SET title = ?, description = ?, image = ?, category = ?, diet = ?, difficulty = ?,
+       prep_minutes = ?, cook_minutes = ?, servings = ?, tags = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
+    ).run(b.title, b.description || '', b.image || null, b.category || '', b.diet || '', b.difficulty || 'moyen',
+      Number(b.prep_minutes) || 0, Number(b.cook_minutes) || 0, Number(b.servings) || 4, b.tags || '', id);
+    saveContent(id, b.ingredients, b.steps);
+    return loadRecipe(id, req.user.id);
+  });
+
+  // Édition du contenu seul (ingrédients + étapes), sans toucher au reste de la fiche
+  app.put('/api/recipes/:id/content', { preHandler: app.requireAdmin }, async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!db.prepare('SELECT 1 FROM recipes WHERE id = ?').get(id))
+      return reply.code(404).send({ error: 'Recette introuvable' });
+    const b = req.body || {};
+    saveContent(id, b.ingredients, b.steps);
+    db.prepare('UPDATE recipes SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(id);
+    return loadRecipe(id, req.user.id);
+  });
+
+  app.delete('/api/recipes/:id', { preHandler: app.requireAdmin }, async (req) => {
+    db.prepare('DELETE FROM recipes WHERE id = ?').run(Number(req.params.id));
+    return { ok: true };
+  });
+
+  // Favoris par utilisateur
+  app.post('/api/recipes/:id/favorite', { preHandler: app.requireUser }, async (req) => {
+    const id = Number(req.params.id);
+    const has = db.prepare('SELECT 1 FROM favorites WHERE user_id = ? AND recipe_id = ?').get(req.user.id, id);
+    if (has) db.prepare('DELETE FROM favorites WHERE user_id = ? AND recipe_id = ?').run(req.user.id, id);
+    else db.prepare('INSERT INTO favorites (user_id, recipe_id) VALUES (?, ?)').run(req.user.id, id);
+    return { is_favorite: !has };
+  });
 }
-
-async function remember(i) {
-  if (have.value[i.id]) await api.post('/api/pantry', { name: i.name });
-  else await api.post('/api/pantry/remove', { name: i.name });
-}
-
-async function addMissing() {
-  const items = r.value.ingredients
-    .filter((i) => !have.value[i.id])
-    .map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, aisle: i.aisle }));
-  if (!items.length) {
-    msg.value = 'Tu as déjà tout 🎉';
-    return;
-  }
-  await api.post('/api/shopping/add', { items });
-  msg.value = `✅ ${items.length} ingrédient(s) ajouté(s) à la liste de courses`;
-}
-
-function startEdit() {
-  draftIng.value = r.value.ingredients.map((i) => ({ qty: i.qty ?? '', unit: i.unit || '', name: i.name || '' }));
-  if (!draftIng.value.length) draftIng.value.push({ qty: '', unit: '', name: '' });
-  draftSteps.value = r.value.steps.map((s) => ({ text: s.text || '', timer_seconds: s.timer_seconds || null }));
-  saveMsg.value = '';
-  editing.value = true;
-}
-
-function addIngRow() {
-  draftIng.value.push({ qty: '', unit: '', name: '' });
-}
-function removeIngRow(n) {
-  draftIng.value.splice(n, 1);
-}
-function addStepRow() {
-  draftSteps.value.push({ text: '', timer_seconds: null });
-}
-function removeStepRow(n) {
-  draftSteps.value.splice(n, 1);
-}
-
-async function saveEdit() {
-  saving.value = true;
-  saveMsg.value = '';
-  try {
-    const ingredients = draftIng.value
-      .filter((i) => String(i.name).trim())
-      .map((i) => ({
-        qty: i.qty === '' || i.qty == null || isNaN(Number(String(i.qty).replace(',', '.'))) ? null : Number(String(i.qty).replace(',', '.')),
-        unit: String(i.unit || '').trim(),
-        name: String(i.name).trim(),
-      }));
-    const steps = draftSteps.value
-      .filter((s) => String(s.text).trim())
-      .map((s) => ({ text: String(s.text).trim(), timer_seconds: s.timer_seconds ? Number(s.timer_seconds) : null }));
-    await api.put(`/api/recipes/${props.id}/content`, { ingredients, steps });
-    await load();
-    editing.value = false;
-  } catch (e) {
-    saveMsg.value = '⚠️ ' + (e.message || 'Erreur');
-  }
-  saving.value = false;
-}
-</script>
-
-<template>
-  <div>
-    <RouterLink to="/" class="text-sm text-stone-500 hover:underline">← Retour aux recettes</RouterLink>
-    <p v-if="error" class="mt-4 text-red-600">{{ error }}</p>
-    <article v-else-if="r" class="mt-4 space-y-6">
-      <h1 class="text-3xl font-bold">{{ r.title }}</h1>
-      <img v-if="r.image && !videoKind" :src="r.image" :alt="r.title" class="max-h-96 w-full rounded-2xl object-cover" />
-
-      <!-- Vidéo intégrée (TikTok / Instagram / YouTube) -->
-      <section v-if="videoKind" class="card flex flex-col items-center gap-3 p-4">
-        <blockquote
-          v-if="videoKind === 'tiktok' && tiktokId"
-          class="tiktok-embed"
-          :cite="r.video_url"
-          :data-video-id="tiktokId"
-          style="max-width: 605px; min-width: 325px"
-        >
-          <section></section>
-        </blockquote>
-        <iframe
-          v-else-if="videoKind === 'youtube' && youtubeId"
-          :src="`https://www.youtube.com/embed/${youtubeId}`"
-          class="aspect-video w-full max-w-2xl rounded-xl"
-          allowfullscreen
-        ></iframe>
-        <iframe
-          v-else-if="videoKind === 'instagram' && instagramEmbed"
-          :src="instagramEmbed"
-          class="h-[560px] w-full max-w-md rounded-xl"
-          allowfullscreen
-        ></iframe>
-        <img v-else-if="r.image" :src="r.image" :alt="r.title" class="max-h-96 rounded-2xl object-cover" />
-        <a :href="r.video_url" target="_blank" rel="noopener" class="text-sm text-brand-600 underline">
-          Voir l'original{{ r.source_name ? ' (' + r.source_name + ')' : '' }}
-        </a>
-      </section>
-
-      <p class="whitespace-pre-line text-stone-600">{{ r.description }}</p>
-
-      <div v-if="isAdmin && !editing" class="flex justify-end">
-        <button class="btn-ghost" @click="startEdit">✏️ Modifier ingrédients et étapes</button>
-      </div>
-
-      <!-- Mode édition -->
-      <section v-if="editing" class="card space-y-5 p-5">
-        <div>
-          <h2 class="mb-2 font-semibold">Ingrédients</h2>
-          <div class="space-y-2">
-            <div v-for="(i, n) in draftIng" :key="n" class="flex gap-2">
-              <input v-model="i.qty" class="input w-20" placeholder="Qté" inputmode="decimal" />
-              <input v-model="i.unit" class="input w-28" placeholder="Unité" />
-              <input v-model="i.name" class="input w-full" placeholder="Ingrédient (ex : farine)" />
-              <button class="btn-ghost" type="button" title="Supprimer" @click="removeIngRow(n)">✕</button>
-            </div>
-          </div>
-          <button class="btn-ghost mt-2" type="button" @click="addIngRow">+ Ajouter un ingrédient</button>
-        </div>
-
-        <div>
-          <h2 class="mb-2 font-semibold">Étapes (facultatif)</h2>
-          <div class="space-y-2">
-            <div v-for="(s, n) in draftSteps" :key="n" class="flex gap-2">
-              <span class="pt-2 font-bold text-brand-600">{{ n + 1 }}</span>
-              <textarea v-model="s.text" rows="2" class="input w-full" placeholder="Décris l'étape"></textarea>
-              <button class="btn-ghost" type="button" title="Supprimer" @click="removeStepRow(n)">✕</button>
-            </div>
-          </div>
-          <button class="btn-ghost mt-2" type="button" @click="addStepRow">+ Ajouter une étape</button>
-        </div>
-
-        <div class="flex items-center gap-3">
-          <button class="btn-primary" :disabled="saving" @click="saveEdit">{{ saving ? 'Enregistrement…' : '💾 Enregistrer' }}</button>
-          <button class="btn-ghost" :disabled="saving" @click="editing = false">Annuler</button>
-          <span v-if="saveMsg" class="text-sm">{{ saveMsg }}</span>
-        </div>
-      </section>
-
-      <div v-else class="grid gap-6 md:grid-cols-3">
-        <section class="card p-5 md:col-span-1">
-          <h2 class="mb-1 font-semibold">Ingrédients ({{ r.servings }} pers.)</h2>
-          <p v-if="r.ingredients.length" class="mb-3 text-xs text-stone-500">Coche ce que tu as déjà à la maison.</p>
-          <p v-else class="mb-3 text-sm text-stone-500">
-            Aucun ingrédient pour l'instant.<span v-if="isAdmin"> Utilise « Modifier ingrédients et étapes » pour les saisir.</span>
-          </p>
-          <ul class="space-y-1.5 text-sm">
-            <li v-for="i in r.ingredients" :key="i.id">
-              <label class="flex cursor-pointer items-start gap-2">
-                <input type="checkbox" class="mt-1" :checked="have[i.id]" @change="toggle(i); remember(i)" />
-                <span :class="have[i.id] ? 'text-stone-400 line-through' : ''">{{ i.qty ?? '' }} {{ i.unit }} {{ i.name }}</span>
-              </label>
-            </li>
-          </ul>
-          <button v-if="r.ingredients.length" class="btn-primary mt-4 w-full" @click="addMissing">🛒 Ajouter le reste aux courses</button>
-          <p v-if="msg" class="mt-2 text-sm">{{ msg }}
-            <RouterLink to="/courses" class="text-brand-600 underline">Voir la liste</RouterLink>
-          </p>
-        </section>
-        <section class="card p-5 md:col-span-2">
-          <h2 class="mb-3 font-semibold">Préparation</h2>
-          <p v-if="!r.steps.length" class="text-sm text-stone-500">Pas d'étapes : regarde la vidéo ci-dessus.</p>
-          <ol class="space-y-3 text-sm">
-            <li v-for="(s, n) in r.steps" :key="s.id" class="flex gap-3">
-              <span class="font-bold text-brand-600">{{ n + 1 }}</span>
-              <span>{{ s.text }}<em v-if="s.timer_seconds" class="ml-1 text-stone-400">({{ Math.round(s.timer_seconds / 60) }} min)</em></span>
-            </li>
-          </ol>
-        </section>
-      </div>
-    </article>
-  </div>
-</template>
