@@ -1,6 +1,17 @@
 import { db, getSetting, setSetting } from '../db.js';
 import { importUrl, runSource, runAllSources } from '../importer/run.js';
 
+const DEFAULT_BASE = 'https://api.mammouth.ai/v1';
+const DEFAULT_MODEL = 'gpt-4.1';
+
+function aiState() {
+  return {
+    configured: !!(getSetting('ai_key', '') || process.env.AI_API_KEY),
+    base_url: getSetting('ai_base_url', '') || DEFAULT_BASE,
+    model: getSetting('ai_model', '') || DEFAULT_MODEL,
+  };
+}
+
 export default async function adminRoutes(app) {
   const admin = { preHandler: app.requireAdmin };
 
@@ -58,18 +69,20 @@ export default async function adminRoutes(app) {
     return { auto_import_hours: h };
   });
 
-  // Réglages IA (clé jamais renvoyée au navigateur)
-  app.get('/api/admin/ai', admin, async () => ({
-    configured: !!(getSetting('anthropic_key', '') || process.env.ANTHROPIC_API_KEY),
-    model: getSetting('ai_model', '') || 'claude-3-5-haiku-latest',
-  }));
-  app.put('/api/admin/ai', admin, async (req) => {
+  // Réglages IA (la clé n'est jamais renvoyée au navigateur)
+  app.get('/api/admin/ai', admin, async () => aiState());
+  app.put('/api/admin/ai', admin, async (req, reply) => {
     const b = req.body || {};
-    if (typeof b.key === 'string' && b.key.trim()) setSetting('anthropic_key', b.key.trim());
+    if (typeof b.key === 'string' && b.key.trim()) setSetting('ai_key', b.key.trim());
     if (typeof b.model === 'string' && b.model.trim()) setSetting('ai_model', b.model.trim());
-    return {
-      configured: !!(getSetting('anthropic_key', '') || process.env.ANTHROPIC_API_KEY),
-      model: getSetting('ai_model', '') || 'claude-3-5-haiku-latest',
-    };
+    if (typeof b.base_url === 'string' && b.base_url.trim()) {
+      try {
+        new URL(b.base_url.trim());
+      } catch {
+        return reply.code(400).send({ error: 'Adresse de l’API invalide' });
+      }
+      setSetting('ai_base_url', b.base_url.trim());
+    }
+    return aiState();
   });
 }
