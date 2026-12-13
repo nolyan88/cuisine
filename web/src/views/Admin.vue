@@ -34,6 +34,23 @@ async function importOne() {
   busy.value = false;
 }
 
+// Enregistre seulement le lien de la vidéo (sans IA) ; ingrédients saisis ensuite à la main
+async function saveLink() {
+  if (!url.value) return;
+  busy.value = true;
+  msg.value = 'Enregistrement du lien…';
+  try {
+    const r = await api.post('/api/admin/save-link', { url: url.value });
+    msg.value = r.ok
+      ? `✅ Lien enregistré : ${r.title}. Ouvre la recette pour saisir les ingrédients.`
+      : `⚠️ ${r.reason}`;
+    if (r.ok) url.value = '';
+  } catch (e) {
+    msg.value = '⚠️ ' + (e.message || 'Erreur');
+  }
+  busy.value = false;
+}
+
 async function saveAi() {
   try {
     const r = await api.put('/api/admin/ai', { key: ai.key, model: ai.model, base_url: ai.base_url });
@@ -84,12 +101,14 @@ async function saveHours() {
     <div class="card space-y-3 p-4">
       <h2 class="text-lg font-semibold">Importer une recette</h2>
       <p class="text-sm text-stone-500">
-        Colle l'adresse d'un site de recettes, ou d'une vidéo TikTok, Instagram ou YouTube
-        (la légende est analysée par l'IA : la recette doit y être écrite).
+        Colle l'adresse d'un site de recettes, ou d'une vidéo TikTok, Instagram ou YouTube.
+        « Importer » analyse la légende avec l'IA (la recette doit y être écrite).
+        « Enregistrer sans IA » garde seulement le lien et la vidéo : tu saisis ensuite les ingrédients toi-même dans la fiche.
       </p>
-      <div class="flex gap-2">
-        <input v-model="url" class="input w-full" placeholder="https://…" @keyup.enter="importOne" />
+      <div class="flex flex-wrap gap-2">
+        <input v-model="url" class="input min-w-0 flex-1" placeholder="https://…" @keyup.enter="importOne" />
         <button class="btn-primary" :disabled="busy" @click="importOne">Importer</button>
+        <button class="btn-ghost" :disabled="busy" @click="saveLink">Enregistrer sans IA</button>
       </div>
     </div>
 
