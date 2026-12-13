@@ -1,5 +1,6 @@
 import { db, getSetting, setSetting } from '../db.js';
 import { importUrl, runSource, runAllSources } from '../importer/run.js';
+import { isSocialUrl, saveSocialLink } from '../importer/social.js';
 
 const DEFAULT_BASE = 'https://api.mammouth.ai/v1';
 const DEFAULT_MODEL = 'gpt-4.1';
@@ -49,6 +50,21 @@ export default async function adminRoutes(app) {
     const { url } = req.body || {};
     if (!url) return reply.code(400).send({ error: 'URL requise' });
     return importUrl(String(url).trim());
+  });
+
+  // Enregistrer juste le lien d'une vidéo (TikTok, Instagram, YouTube), sans IA
+  app.post('/api/admin/save-link', admin, async (req, reply) => {
+    const url = String(req.body?.url || '').trim();
+    if (!url) return reply.code(400).send({ error: 'URL requise' });
+    try {
+      new URL(url);
+    } catch {
+      return reply.code(400).send({ error: 'URL invalide' });
+    }
+    if (!isSocialUrl(url)) {
+      return reply.code(400).send({ error: 'Seuls les liens TikTok, Instagram et YouTube sont acceptés' });
+    }
+    return saveSocialLink(url);
   });
 
   // Lancer une source maintenant (ou toutes)
