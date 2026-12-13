@@ -33,11 +33,11 @@ export default async function adminRoutes(app) {
     return { ok: true };
   });
 
-  // Import d'une seule URL
+  // Import d'une seule URL (site de recettes, TikTok, Instagram, YouTube)
   app.post('/api/admin/import-url', admin, async (req, reply) => {
     const { url } = req.body || {};
     if (!url) return reply.code(400).send({ error: 'URL requise' });
-    return importUrl(String(url));
+    return importUrl(String(url).trim());
   });
 
   // Lancer une source maintenant (ou toutes)
@@ -56,5 +56,20 @@ export default async function adminRoutes(app) {
     const h = Math.max(0, Number(req.body?.auto_import_hours) || 0);
     setSetting('auto_import_hours', h);
     return { auto_import_hours: h };
+  });
+
+  // Réglages IA (clé jamais renvoyée au navigateur)
+  app.get('/api/admin/ai', admin, async () => ({
+    configured: !!(getSetting('anthropic_key', '') || process.env.ANTHROPIC_API_KEY),
+    model: getSetting('ai_model', '') || 'claude-3-5-haiku-latest',
+  }));
+  app.put('/api/admin/ai', admin, async (req) => {
+    const b = req.body || {};
+    if (typeof b.key === 'string' && b.key.trim()) setSetting('anthropic_key', b.key.trim());
+    if (typeof b.model === 'string' && b.model.trim()) setSetting('ai_model', b.model.trim());
+    return {
+      configured: !!(getSetting('anthropic_key', '') || process.env.ANTHROPIC_API_KEY),
+      model: getSetting('ai_model', '') || 'claude-3-5-haiku-latest',
+    };
   });
 }
