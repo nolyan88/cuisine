@@ -7,6 +7,8 @@ import Recipes from './views/Recipes.vue';
 import RecipeDetail from './views/RecipeDetail.vue';
 import Shopping from './views/Shopping.vue';
 import Admin from './views/Admin.vue';
+import Settings from './views/Settings.vue';
+import { loadTheme } from './theme.js';
 
 const router = createRouter({
   history: createWebHistory(),
@@ -15,9 +17,12 @@ const router = createRouter({
     { path: '/recette/:id', component: RecipeDetail, props: true },
     { path: '/courses', component: Shopping },
     { path: '/admin', component: Admin },
+    { path: '/parametres', component: Settings },
     { path: '/login', component: Login },
   ],
 });
+
+loadTheme();
 
 createApp(App).use(router).mount('#app');
 
