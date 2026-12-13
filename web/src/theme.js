@@ -1,15 +1,19 @@
 import { reactive } from 'vue';
 
-// Couleurs des boutons et accents
-export const PALETTES = {
-  orange: { name: 'Coucher de soleil', b50: '#fff7ed', b100: '#ffedd5', b500: '#f97316', b600: '#ea580c', b700: '#c2410c', g1: '#f97316', g2: '#ec4899' },
-  ocean: { name: 'Océan', b50: '#f0f9ff', b100: '#e0f2fe', b500: '#0ea5e9', b600: '#0284c7', b700: '#0369a1', g1: '#06b6d4', g2: '#6366f1' },
-  foret: { name: 'Forêt', b50: '#f0fdf4', b100: '#dcfce7', b500: '#22c55e', b600: '#16a34a', b700: '#15803d', g1: '#10b981', g2: '#84cc16' },
-  violet: { name: 'Aurore', b50: '#faf5ff', b100: '#f3e8ff', b500: '#a855f7', b600: '#9333ea', b700: '#7e22ce', g1: '#8b5cf6', g2: '#ec4899' },
-  rose: { name: 'Framboise', b50: '#fff1f2', b100: '#ffe4e6', b500: '#f43f5e', b600: '#e11d48', b700: '#be123c', g1: '#f43f5e', g2: '#f59e0b' },
+// Thèmes complets (fond + boutons + cartes en un clic)
+export const PRESETS = {
+  sunset: { name: 'Coucher de soleil', g1: '#f97316', g2: '#ec4899', bg1: '#fff7ed', bg2: '#fdf2f8' },
+  ocean: { name: 'Océan', g1: '#06b6d4', g2: '#6366f1', bg1: '#e0f2fe', bg2: '#ede9fe' },
+  forest: { name: 'Forêt', g1: '#10b981', g2: '#84cc16', bg1: '#d1fae5', bg2: '#ecfccb' },
+  aurora: { name: 'Aurore', g1: '#8b5cf6', g2: '#ec4899', bg1: '#ede9fe', bg2: '#fce7f3' },
+  berry: { name: 'Framboise', g1: '#f43f5e', g2: '#f59e0b', bg1: '#ffe4e6', bg2: '#fef3c7' },
+  candy: { name: 'Bonbon', g1: '#ec4899', g2: '#3b82f6', bg1: '#fbcfe8', bg2: '#bfdbfe' },
+  mint: { name: 'Menthe', g1: '#14b8a6', g2: '#3b82f6', bg1: '#ccfbf1', bg2: '#dbeafe' },
+  gold: { name: 'Miel', g1: '#f59e0b', g2: '#ef4444', bg1: '#fef3c7', bg2: '#ffedd5' },
+  night: { name: 'Nuit', g1: '#6366f1', g2: '#a855f7', bg1: '#1e1b4b', bg2: '#312e81', mode: 'dark' },
+  graphite: { name: 'Graphite', g1: '#64748b', g2: '#0ea5e9', bg1: '#f1f5f9', bg2: '#e2e8f0' },
 };
 
-// Dégradés de fond de l'interface
 export const BACKGROUNDS = {
   peche: { name: 'Pêche', bg1: '#fff7ed', bg2: '#fdf2f8' },
   ciel: { name: 'Ciel', bg1: '#e0f2fe', bg2: '#ede9fe' },
@@ -17,65 +21,90 @@ export const BACKGROUNDS = {
   lavande: { name: 'Lavande', bg1: '#ede9fe', bg2: '#fce7f3' },
   soleil: { name: 'Soleil', bg1: '#fef3c7', bg2: '#ffedd5' },
   bonbon: { name: 'Bonbon', bg1: '#fbcfe8', bg2: '#bfdbfe' },
-  aurore: { name: 'Aurore boréale', bg1: '#a7f3d0', bg2: '#c4b5fd' },
+  boreale: { name: 'Aurore boréale', bg1: '#a7f3d0', bg2: '#c4b5fd' },
   crepuscule: { name: 'Crépuscule', bg1: '#fecdd3', bg2: '#fde68a' },
+  glace: { name: 'Glace', bg1: '#f0f9ff', bg2: '#f5f3ff' },
+  corail: { name: 'Corail', bg1: '#ffe4e6', bg2: '#ffedd5' },
+  nuit: { name: 'Nuit étoilée', bg1: '#1e1b4b', bg2: '#4c1d95' },
+  abysse: { name: 'Abysses', bg1: '#0c4a6e', bg2: '#134e4a' },
 };
 
-const KEY = 'cuisine-theme-v2';
-export const theme = reactive({
-  palette: 'orange',
-  c1: '#f97316',
-  c2: '#ec4899',
-  bg: 'peche',
-  bgc1: '#fff7ed',
-  bgc2: '#fdf2f8',
-  bgAngle: 135,
-});
+export const ACCENTS = {
+  orange: { name: 'Orange', g1: '#f97316', g2: '#ec4899' },
+  ocean: { name: 'Océan', g1: '#06b6d4', g2: '#6366f1' },
+  foret: { name: 'Forêt', g1: '#10b981', g2: '#84cc16' },
+  violet: { name: 'Violet', g1: '#8b5cf6', g2: '#ec4899' },
+  framboise: { name: 'Framboise', g1: '#f43f5e', g2: '#f59e0b' },
+  ciel: { name: 'Ciel', g1: '#0ea5e9', g2: '#10b981' },
+  miel: { name: 'Miel', g1: '#f59e0b', g2: '#ef4444' },
+  neon: { name: 'Néon', g1: '#22d3ee', g2: '#a3e635' },
+  rubis: { name: 'Rubis', g1: '#e11d48', g2: '#7c3aed' },
+  ardoise: { name: 'Ardoise', g1: '#475569', g2: '#0ea5e9' },
+};
 
-function shade(hex, amt) {
-  const n = parseInt(hex.slice(1), 16);
-  const f = (v) => Math.max(0, Math.min(255, Math.round(v + amt * 2.55)));
-  const r = f(n >> 16), g = f((n >> 8) & 255), b = f(n & 255);
-  return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
-}
+const KEY = 'cuisine-theme-v3';
+const DEFAULTS = {
+  g1: '#f97316',
+  g2: '#ec4899',
+  bg1: '#fff7ed',
+  bg2: '#fdf2f8',
+  bgAngle: 135,
+  bgType: 'linear', // linear | radial
+  cardStyle: 'glass', // glass | white | tinted
+  radius: 16, // 4 | 16 | 28
+  mode: 'light', // light | dark | auto
+  fontSize: 16,
+};
+
+export const theme = reactive({ ...DEFAULTS });
 
 export function applyTheme() {
   const s = document.documentElement.style;
-
-  // Boutons / accents
-  let v;
-  if (theme.palette === 'custom') {
-    v = {
-      b50: shade(theme.c1, 92), b100: shade(theme.c1, 80),
-      b500: theme.c1, b600: shade(theme.c1, -12), b700: shade(theme.c1, -25),
-      g1: theme.c1, g2: theme.c2,
-    };
-  } else {
-    v = PALETTES[theme.palette] || PALETTES.orange;
-  }
-  s.setProperty('--b50', v.b50);
-  s.setProperty('--b100', v.b100);
-  s.setProperty('--b500', v.b500);
-  s.setProperty('--b600', v.b600);
-  s.setProperty('--b700', v.b700);
-  s.setProperty('--g1', v.g1);
-  s.setProperty('--g2', v.g2);
-
-  // Fond
-  let bg1, bg2;
-  if (theme.bg === 'custom') {
-    bg1 = theme.bgc1;
-    bg2 = theme.bgc2;
-  } else {
-    const b = BACKGROUNDS[theme.bg] || BACKGROUNDS.peche;
-    bg1 = b.bg1;
-    bg2 = b.bg2;
-  }
-  s.setProperty('--bg1', bg1);
-  s.setProperty('--bg2', bg2);
+  s.setProperty('--g1', theme.g1);
+  s.setProperty('--g2', theme.g2);
+  s.setProperty('--acc', theme.g1);
+  s.setProperty('--bg1', theme.bg1);
+  s.setProperty('--bg2', theme.bg2);
   s.setProperty('--bg-angle', `${theme.bgAngle}deg`);
+  s.setProperty('--radius', `${theme.radius}px`);
+  s.setProperty('--font-size', `${theme.fontSize}px`);
+
+  const dark =
+    theme.mode === 'dark' ||
+    (theme.mode === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.body.classList.toggle('dark', dark);
+  document.body.classList.toggle('bg-radial', theme.bgType === 'radial');
+
+  // Style des cartes
+  if (theme.cardStyle === 'white') {
+    s.setProperty('--card-bg', dark ? 'rgba(30,27,38,0.96)' : '#ffffff');
+    s.setProperty('--card-blur', '0px');
+  } else if (theme.cardStyle === 'tinted') {
+    s.setProperty('--card-bg', dark ? `color-mix(in srgb, ${theme.g1} 14%, rgba(24,22,32,0.85))` : `color-mix(in srgb, ${theme.g1} 10%, rgba(255,255,255,0.85))`);
+    s.setProperty('--card-blur', '10px');
+  } else {
+    s.setProperty('--card-bg', dark ? 'rgba(30,27,38,0.72)' : 'rgba(255,255,255,0.78)');
+    s.setProperty('--card-blur', '14px');
+  }
 
   localStorage.setItem(KEY, JSON.stringify({ ...theme }));
+}
+
+export function applyPreset(key) {
+  const p = PRESETS[key];
+  if (!p) return;
+  theme.g1 = p.g1;
+  theme.g2 = p.g2;
+  theme.bg1 = p.bg1;
+  theme.bg2 = p.bg2;
+  if (p.mode) theme.mode = p.mode;
+  else if (theme.mode === 'dark') theme.mode = 'light';
+  applyTheme();
+}
+
+export function resetTheme() {
+  Object.assign(theme, DEFAULTS);
+  applyTheme();
 }
 
 export function loadTheme() {
