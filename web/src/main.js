@@ -5,6 +5,7 @@ import './style.css';
 import Login from './views/Login.vue';
 import Recipes from './views/Recipes.vue';
 import RecipeDetail from './views/RecipeDetail.vue';
+import Shopping from './views/Shopping.vue';
 import Admin from './views/Admin.vue';
 
 const router = createRouter({
@@ -12,6 +13,7 @@ const router = createRouter({
   routes: [
     { path: '/', component: Recipes },
     { path: '/recette/:id', component: RecipeDetail, props: true },
+    { path: '/courses', component: Shopping },
     { path: '/admin', component: Admin },
     { path: '/login', component: Login },
   ],
