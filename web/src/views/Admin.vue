@@ -8,13 +8,14 @@ const msg = ref('');
 const busy = ref(false);
 const hours = ref(0);
 const form = reactive({ name: '', url: '', kind: 'sitemap', max_per_run: 20 });
-const ai = reactive({ configured: false, model: '', key: '' });
+const ai = reactive({ configured: false, base_url: '', model: '', key: '' });
 
 async function loadAll() {
   sources.value = await api.get('/api/admin/sources');
   hours.value = (await api.get('/api/admin/settings')).auto_import_hours;
   const a = await api.get('/api/admin/ai');
   ai.configured = a.configured;
+  ai.base_url = a.base_url;
   ai.model = a.model;
 }
 onMounted(loadAll);
@@ -34,11 +35,16 @@ async function importOne() {
 }
 
 async function saveAi() {
-  const r = await api.put('/api/admin/ai', { key: ai.key, model: ai.model });
-  ai.configured = r.configured;
-  ai.model = r.model;
-  ai.key = '';
-  msg.value = r.configured ? '✅ Réglages IA enregistrés' : '⚠️ Aucune clé enregistrée';
+  try {
+    const r = await api.put('/api/admin/ai', { key: ai.key, model: ai.model, base_url: ai.base_url });
+    ai.configured = r.configured;
+    ai.base_url = r.base_url;
+    ai.model = r.model;
+    ai.key = '';
+    msg.value = r.configured ? '✅ Réglages IA enregistrés' : '⚠️ Aucune clé enregistrée';
+  } catch (e) {
+    msg.value = '⚠️ ' + (e.message || 'Erreur');
+  }
 }
 
 async function addSource() {
@@ -95,12 +101,15 @@ async function saveHours() {
         </span>
       </h2>
       <p class="text-sm text-stone-500">
-        Clé API Anthropic (console.anthropic.com → API Keys). Elle reste sur ton serveur.
+        Compatible avec toute API au format OpenAI (Mammouth, OpenAI…). La clé reste sur ton serveur.
       </p>
       <div class="flex flex-wrap gap-2">
+        <input v-model="ai.base_url" class="input flex-1" placeholder="https://api.mammouth.ai/v1" />
+        <input v-model="ai.model" class="input w-48" placeholder="Modèle (gpt-4.1)" />
+      </div>
+      <div class="flex flex-wrap gap-2">
         <input v-model="ai.key" type="password" autocomplete="off" class="input flex-1"
-               :placeholder="ai.configured ? 'Nouvelle clé (laisser vide pour garder l’actuelle)' : 'sk-ant-…'" />
-        <input v-model="ai.model" class="input w-64" placeholder="Modèle" />
+               :placeholder="ai.configured ? 'Nouvelle clé (laisser vide pour garder l’actuelle)' : 'Clé API'" />
         <button class="btn-ghost" @click="saveAi">Enregistrer</button>
       </div>
     </div>
