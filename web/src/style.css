@@ -19,11 +19,12 @@
   --g2: #ec4899;
   --bg1: #fff7ed;
   --bg2: #fdf2f8;
+  --bg-angle: 135deg;
 }
 
 body {
   min-height: 100vh;
-  background: linear-gradient(135deg, var(--bg1), var(--bg2)) fixed;
+  background: linear-gradient(var(--bg-angle), var(--bg1), var(--bg2)) fixed;
   color: #1c1917;
   font-family: var(--font-sans);
 }
@@ -55,8 +56,40 @@ body {
   @apply btn bg-white/80 text-stone-700 ring-1 ring-stone-200 hover:bg-white;
 }
 
+@utility btn-orange {
+  @apply btn bg-gradient-to-br from-orange-400 to-amber-500 text-white shadow-md shadow-orange-500/30 hover:brightness-110;
+}
+
+@utility btn-violet {
+  @apply btn bg-gradient-to-br from-violet-500 to-indigo-500 text-white shadow-md shadow-violet-500/30 hover:brightness-110;
+}
+
+@utility btn-rose {
+  @apply btn bg-gradient-to-br from-pink-500 to-rose-500 text-white shadow-md shadow-pink-500/30 hover:brightness-110;
+}
+
+@utility btn-soft {
+  @apply btn bg-white/70 text-stone-600 ring-1 ring-stone-300 hover:bg-white;
+}
+
 @utility input {
   @apply w-full rounded-xl border-0 bg-white/90 px-3 py-2 text-sm ring-1 ring-stone-200 focus:ring-2 focus:ring-brand-500 outline-none;
+}
+
+@utility sel-orange {
+  @apply rounded-xl border-0 bg-orange-50 px-3 py-2 text-sm font-medium text-orange-700 ring-2 ring-orange-200 outline-none focus:ring-orange-400;
+}
+
+@utility sel-violet {
+  @apply rounded-xl border-0 bg-violet-50 px-3 py-2 text-sm font-medium text-violet-700 ring-2 ring-violet-200 outline-none focus:ring-violet-400;
+}
+
+@utility sel-sky {
+  @apply rounded-xl border-0 bg-sky-50 px-3 py-2 text-sm font-medium text-sky-700 ring-2 ring-sky-200 outline-none focus:ring-sky-400;
+}
+
+@utility sel-emerald {
+  @apply rounded-xl border-0 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700 ring-2 ring-emerald-200 outline-none focus:ring-emerald-400;
 }
 
 @utility chip {
@@ -65,4 +98,36 @@ body {
 
 @utility chip-on {
   @apply grad text-white ring-transparent;
+}
+
+@utility chip-fav {
+  @apply inline-flex items-center justify-center gap-1 rounded-xl bg-pink-50 px-4 py-2 text-sm font-semibold text-pink-600 ring-2 ring-pink-200 transition hover:bg-pink-100 active:scale-95;
+}
+
+@utility chip-fav-on {
+  @apply bg-gradient-to-br from-pink-500 to-rose-500 text-white ring-transparent shadow-md shadow-pink-500/30;
+}
+
+@utility tag-cat {
+  @apply inline-flex items-center rounded-full bg-orange-100 px-3 py-1 text-xs font-medium text-orange-700;
+}
+
+@utility tag-diet {
+  @apply inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-700;
+}
+
+@utility tag-time {
+  @apply inline-flex items-center rounded-full bg-sky-100 px-3 py-1 text-xs font-medium text-sky-700;
+}
+
+@utility tag-facile {
+  @apply inline-flex items-center rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-700;
+}
+
+@utility tag-moyen {
+  @apply inline-flex items-center rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-700;
+}
+
+@utility tag-difficile {
+  @apply inline-flex items-center rounded-full bg-rose-100 px-3 py-1 text-xs font-medium text-rose-700;
 }
