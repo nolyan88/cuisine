@@ -13,6 +13,10 @@ export const PALETTES = {
   or: { name: 'Or', g1: '#f59e0b', g2: '#d97706', acc: '#b45309' },
 };
 
+// Alias : Settings.vue peut utiliser l'un ou l'autre nom
+export const PRESETS = PALETTES;
+export const ACCENTS = PALETTES;
+
 export const BACKGROUNDS = {
   creme: { name: 'Crème', bg1: '#fff7ed', bg2: '#fdf2f8' },
   aurore: { name: 'Aurore', bg1: '#fef3c7', bg2: '#fce7f3' },
@@ -26,10 +30,10 @@ export const BACKGROUNDS = {
   ocean: { name: 'Océan', bg1: '#e0f2fe', bg2: '#dbeafe' },
 };
 
-export const theme = reactive({
+const DEFAULTS = {
   palette: 'orange',
-  custom: { g1: '#f97316', g2: '#ec4899', acc: '#ea580c' },
   usePalette: true,
+  custom: { g1: '#f97316', g2: '#ec4899', acc: '#ea580c' },
   background: 'creme',
   bgCustom: { bg1: '#fff7ed', bg2: '#fdf2f8' },
   bgAngle: 135,
@@ -38,7 +42,9 @@ export const theme = reactive({
   radius: 'doux',
   mode: 'clair',
   fontSize: 16,
-});
+};
+
+export const theme = reactive({ ...DEFAULTS, custom: { ...DEFAULTS.custom }, bgCustom: { ...DEFAULTS.bgCustom } });
 
 const RADII = { carre: 4, doux: 16, rond: 28 };
 const CARDS = {
@@ -50,7 +56,7 @@ const CARDS = {
 export function applyTheme() {
   const root = document.documentElement;
   const body = document.body;
-  const pal = theme.usePalette ? PALETTES[theme.palette] : theme.custom;
+  const pal = theme.usePalette ? (PALETTES[theme.palette] || PALETTES.orange) : theme.custom;
   const bg = BACKGROUNDS[theme.background] || theme.bgCustom;
   const card = CARDS[theme.cardStyle] || CARDS.verre;
   const dark = theme.mode === 'sombre' || (theme.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -69,6 +75,24 @@ export function applyTheme() {
 
   body.classList.toggle('bg-radial', theme.bgType === 'radial');
   body.classList.toggle('dark', dark);
+}
+
+// Applique une palette prédéfinie par son nom
+export function applyPreset(name) {
+  if (PALETTES[name]) {
+    theme.usePalette = true;
+    theme.palette = name;
+  }
+  applyTheme();
+}
+
+// Remet les réglages d'origine
+export function resetTheme() {
+  Object.assign(theme, DEFAULTS, {
+    custom: { ...DEFAULTS.custom },
+    bgCustom: { ...DEFAULTS.bgCustom },
+  });
+  applyTheme();
 }
 
 watch(theme, applyTheme, { deep: true });
