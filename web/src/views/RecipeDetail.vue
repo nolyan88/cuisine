@@ -11,6 +11,7 @@ const me = ref(null);
 
 // Édition (admin)
 const editing = ref(false);
+const draftTitle = ref('');
 const draftIng = ref([]);
 const draftSteps = ref([]);
 const saving = ref(false);
@@ -97,6 +98,7 @@ async function addMissing() {
 }
 
 function startEdit() {
+  draftTitle.value = r.value.title || '';
   draftIng.value = r.value.ingredients.map((i) => ({ qty: i.qty ?? '', unit: i.unit || '', name: i.name || '' }));
   if (!draftIng.value.length) draftIng.value.push({ qty: '', unit: '', name: '' });
   draftSteps.value = r.value.steps.map((s) => ({ text: s.text || '', timer_seconds: s.timer_seconds || null }));
@@ -121,6 +123,12 @@ async function saveEdit() {
   saving.value = true;
   saveMsg.value = '';
   try {
+    const title = String(draftTitle.value).trim();
+    if (!title) {
+      saveMsg.value = '⚠️ Le titre ne peut pas être vide';
+      saving.value = false;
+      return;
+    }
     const ingredients = draftIng.value
       .filter((i) => String(i.name).trim())
       .map((i) => ({
@@ -133,7 +141,7 @@ async function saveEdit() {
       .map((s) => ({ text: String(s.text).trim(), timer_seconds: s.timer_seconds ? Number(s.timer_seconds) : null }));
     const b = r.value;
     await api.put(`/api/recipes/${props.id}`, {
-      title: b.title,
+      title,
       description: b.description,
       image: b.image,
       category: b.category,
@@ -195,11 +203,16 @@ async function saveEdit() {
       <p class="whitespace-pre-line text-stone-600">{{ r.description }}</p>
 
       <div v-if="isAdmin && !editing" class="flex justify-end">
-        <button class="btn" @click="startEdit">✏️ Modifier ingrédients et étapes</button>
+        <button class="btn-ghost" @click="startEdit">✏️ Modifier la recette</button>
       </div>
 
       <!-- Mode édition -->
       <section v-if="editing" class="card space-y-5 p-5">
+        <div>
+          <h2 class="mb-2 font-semibold">Titre</h2>
+          <input v-model="draftTitle" class="input w-full" placeholder="Titre de la recette" />
+        </div>
+
         <div>
           <h2 class="mb-2 font-semibold">Ingrédients</h2>
           <div class="space-y-2">
@@ -207,10 +220,10 @@ async function saveEdit() {
               <input v-model="i.qty" class="input w-20" placeholder="Qté" inputmode="decimal" />
               <input v-model="i.unit" class="input w-28" placeholder="Unité" />
               <input v-model="i.name" class="input w-full" placeholder="Ingrédient (ex : farine)" />
-              <button class="btn" type="button" title="Supprimer" @click="removeIngRow(n)">✕</button>
+              <button class="btn-ghost" type="button" title="Supprimer" @click="removeIngRow(n)">✕</button>
             </div>
           </div>
-          <button class="btn mt-2" type="button" @click="addIngRow">+ Ajouter un ingrédient</button>
+          <button class="btn-ghost mt-2" type="button" @click="addIngRow">+ Ajouter un ingrédient</button>
         </div>
 
         <div>
@@ -219,15 +232,15 @@ async function saveEdit() {
             <div v-for="(s, n) in draftSteps" :key="n" class="flex gap-2">
               <span class="pt-2 font-bold text-brand-600">{{ n + 1 }}</span>
               <textarea v-model="s.text" rows="2" class="input w-full" placeholder="Décris l'étape"></textarea>
-              <button class="btn" type="button" title="Supprimer" @click="removeStepRow(n)">✕</button>
+              <button class="btn-ghost" type="button" title="Supprimer" @click="removeStepRow(n)">✕</button>
             </div>
           </div>
-          <button class="btn mt-2" type="button" @click="addStepRow">+ Ajouter une étape</button>
+          <button class="btn-ghost mt-2" type="button" @click="addStepRow">+ Ajouter une étape</button>
         </div>
 
         <div class="flex items-center gap-3">
-          <button class="btn" :disabled="saving" @click="saveEdit">{{ saving ? 'Enregistrement…' : '💾 Enregistrer' }}</button>
-          <button class="btn" :disabled="saving" @click="editing = false">Annuler</button>
+          <button class="btn-primary" :disabled="saving" @click="saveEdit">{{ saving ? 'Enregistrement…' : '💾 Enregistrer' }}</button>
+          <button class="btn-ghost" :disabled="saving" @click="editing = false">Annuler</button>
           <span v-if="saveMsg" class="text-sm">{{ saveMsg }}</span>
         </div>
       </section>
@@ -237,7 +250,7 @@ async function saveEdit() {
           <h2 class="mb-1 font-semibold">Ingrédients ({{ r.servings }} pers.)</h2>
           <p v-if="r.ingredients.length" class="mb-3 text-xs text-stone-500">Coche ce que tu as déjà à la maison.</p>
           <p v-else class="mb-3 text-sm text-stone-500">
-            Aucun ingrédient pour l'instant.<span v-if="isAdmin"> Utilise « Modifier ingrédients et étapes » pour les saisir.</span>
+            Aucun ingrédient pour l'instant.<span v-if="isAdmin"> Utilise « Modifier la recette » pour les saisir.</span>
           </p>
           <ul class="space-y-1.5 text-sm">
             <li v-for="i in r.ingredients" :key="i.id">
@@ -247,7 +260,7 @@ async function saveEdit() {
               </label>
             </li>
           </ul>
-          <button v-if="r.ingredients.length" class="btn mt-4 w-full" @click="addMissing">🛒 Ajouter le reste aux courses</button>
+          <button v-if="r.ingredients.length" class="btn-primary mt-4 w-full" @click="addMissing">🛒 Ajouter le reste aux courses</button>
           <p v-if="msg" class="mt-2 text-sm">{{ msg }}
             <RouterLink to="/courses" class="text-brand-600 underline">Voir la liste</RouterLink>
           </p>
