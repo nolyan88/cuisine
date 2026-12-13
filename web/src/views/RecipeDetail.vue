@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted, nextTick } from 'vue';
 import { api } from '../api.js';
 
 const props = defineProps({ id: String });
@@ -7,15 +7,69 @@ const r = ref(null);
 const error = ref('');
 const have = ref({});
 const msg = ref('');
+const me = ref(null);
+
+// Édition (admin)
+const editing = ref(false);
+const draftIng = ref([]);
+const draftSteps = ref([]);
+const saving = ref(false);
+const saveMsg = ref('');
 
 const norm = (s) => String(s || '').trim().toLowerCase();
 
+const isAdmin = computed(() => me.value && (me.value.is_admin || me.value.role === 'admin'));
+
+const videoKind = computed(() => {
+  const u = r.value?.video_url || '';
+  if (/tiktok\.com/.test(u)) return 'tiktok';
+  if (/instagram\.com/.test(u)) return 'instagram';
+  if (/youtube\.com|youtu\.be/.test(u)) return 'youtube';
+  return '';
+});
+
+const tiktokId = computed(() => {
+  const m = (r.value?.video_url || '').match(/\/video\/(\d+)/);
+  return m ? m[1] : '';
+});
+
+const youtubeId = computed(() => {
+  const u = r.value?.video_url || '';
+  const m =
+    u.match(/youtu\.be\/([\w-]{6,})/) ||
+    u.match(/[?&]v=([\w-]{6,})/) ||
+    u.match(/youtube\.com\/(?:shorts|embed)\/([\w-]{6,})/);
+  return m ? m[1] : '';
+});
+
+const instagramEmbed = computed(() => {
+  const m = (r.value?.video_url || '').match(/instagram\.com\/(p|reel|tv)\/([\w-]+)/);
+  return m ? `https://www.instagram.com/${m[1]}/${m[2]}/embed` : '';
+});
+
+async function load() {
+  r.value = await api.get(`/api/recipes/${props.id}`);
+  const pantry = await api.get('/api/pantry');
+  const set = new Set(pantry);
+  have.value = {};
+  for (const i of r.value.ingredients) have.value[i.id] = set.has(norm(i.name));
+}
+
 onMounted(async () => {
   try {
-    r.value = await api.get(`/api/recipes/${props.id}`);
-    const pantry = await api.get('/api/pantry');
-    const set = new Set(pantry);
-    for (const i of r.value.ingredients) have.value[i.id] = set.has(norm(i.name));
+    try {
+      me.value = await api.get('/api/auth/me');
+    } catch {}
+    await load();
+    await nextTick();
+    // Le lecteur TikTok est chargé via le script officiel
+    if (videoKind.value === 'tiktok' && !document.getElementById('tiktok-embed-js')) {
+      const s = document.createElement('script');
+      s.id = 'tiktok-embed-js';
+      s.async = true;
+      s.src = 'https://www.tiktok.com/embed.js';
+      document.body.appendChild(s);
+    }
   } catch (e) {
     error.value = e.message;
   }
@@ -41,6 +95,64 @@ async function addMissing() {
   await api.post('/api/shopping/add', { items });
   msg.value = `✅ ${items.length} ingrédient(s) ajouté(s) à la liste de courses`;
 }
+
+function startEdit() {
+  draftIng.value = r.value.ingredients.map((i) => ({ qty: i.qty ?? '', unit: i.unit || '', name: i.name || '' }));
+  if (!draftIng.value.length) draftIng.value.push({ qty: '', unit: '', name: '' });
+  draftSteps.value = r.value.steps.map((s) => ({ text: s.text || '', timer_seconds: s.timer_seconds || null }));
+  saveMsg.value = '';
+  editing.value = true;
+}
+
+function addIngRow() {
+  draftIng.value.push({ qty: '', unit: '', name: '' });
+}
+function removeIngRow(n) {
+  draftIng.value.splice(n, 1);
+}
+function addStepRow() {
+  draftSteps.value.push({ text: '', timer_seconds: null });
+}
+function removeStepRow(n) {
+  draftSteps.value.splice(n, 1);
+}
+
+async function saveEdit() {
+  saving.value = true;
+  saveMsg.value = '';
+  try {
+    const ingredients = draftIng.value
+      .filter((i) => String(i.name).trim())
+      .map((i) => ({
+        qty: i.qty === '' || i.qty == null || isNaN(Number(String(i.qty).replace(',', '.'))) ? null : Number(String(i.qty).replace(',', '.')),
+        unit: String(i.unit || '').trim(),
+        name: String(i.name).trim(),
+      }));
+    const steps = draftSteps.value
+      .filter((s) => String(s.text).trim())
+      .map((s) => ({ text: String(s.text).trim(), timer_seconds: s.timer_seconds ? Number(s.timer_seconds) : null }));
+    const b = r.value;
+    await api.put(`/api/recipes/${props.id}`, {
+      title: b.title,
+      description: b.description,
+      image: b.image,
+      category: b.category,
+      diet: b.diet,
+      difficulty: b.difficulty,
+      prep_minutes: b.prep_minutes,
+      cook_minutes: b.cook_minutes,
+      servings: b.servings,
+      tags: b.tags,
+      ingredients,
+      steps,
+    });
+    await load();
+    editing.value = false;
+  } catch (e) {
+    saveMsg.value = '⚠️ ' + (e.message || 'Erreur');
+  }
+  saving.value = false;
+}
 </script>
 
 <template>
@@ -49,12 +161,84 @@ async function addMissing() {
     <p v-if="error" class="mt-4 text-red-600">{{ error }}</p>
     <article v-else-if="r" class="mt-4 space-y-6">
       <h1 class="text-3xl font-bold">{{ r.title }}</h1>
-      <img v-if="r.image" :src="r.image" :alt="r.title" class="max-h-96 w-full rounded-2xl object-cover" />
-      <p class="text-stone-600">{{ r.description }}</p>
-      <div class="grid gap-6 md:grid-cols-3">
+      <img v-if="r.image && !videoKind" :src="r.image" :alt="r.title" class="max-h-96 w-full rounded-2xl object-cover" />
+
+      <!-- Vidéo intégrée (TikTok / Instagram / YouTube) -->
+      <section v-if="videoKind" class="card flex flex-col items-center gap-3 p-4">
+        <blockquote
+          v-if="videoKind === 'tiktok' && tiktokId"
+          class="tiktok-embed"
+          :cite="r.video_url"
+          :data-video-id="tiktokId"
+          style="max-width: 605px; min-width: 325px"
+        >
+          <section></section>
+        </blockquote>
+        <iframe
+          v-else-if="videoKind === 'youtube' && youtubeId"
+          :src="`https://www.youtube.com/embed/${youtubeId}`"
+          class="aspect-video w-full max-w-2xl rounded-xl"
+          allowfullscreen
+        ></iframe>
+        <iframe
+          v-else-if="videoKind === 'instagram' && instagramEmbed"
+          :src="instagramEmbed"
+          class="h-[560px] w-full max-w-md rounded-xl"
+          allowfullscreen
+        ></iframe>
+        <img v-else-if="r.image" :src="r.image" :alt="r.title" class="max-h-96 rounded-2xl object-cover" />
+        <a :href="r.video_url" target="_blank" rel="noopener" class="text-sm text-brand-600 underline">
+          Voir l'original{{ r.source_name ? ' (' + r.source_name + ')' : '' }}
+        </a>
+      </section>
+
+      <p class="whitespace-pre-line text-stone-600">{{ r.description }}</p>
+
+      <div v-if="isAdmin && !editing" class="flex justify-end">
+        <button class="btn" @click="startEdit">✏️ Modifier ingrédients et étapes</button>
+      </div>
+
+      <!-- Mode édition -->
+      <section v-if="editing" class="card space-y-5 p-5">
+        <div>
+          <h2 class="mb-2 font-semibold">Ingrédients</h2>
+          <div class="space-y-2">
+            <div v-for="(i, n) in draftIng" :key="n" class="flex gap-2">
+              <input v-model="i.qty" class="input w-20" placeholder="Qté" inputmode="decimal" />
+              <input v-model="i.unit" class="input w-28" placeholder="Unité" />
+              <input v-model="i.name" class="input w-full" placeholder="Ingrédient (ex : farine)" />
+              <button class="btn" type="button" title="Supprimer" @click="removeIngRow(n)">✕</button>
+            </div>
+          </div>
+          <button class="btn mt-2" type="button" @click="addIngRow">+ Ajouter un ingrédient</button>
+        </div>
+
+        <div>
+          <h2 class="mb-2 font-semibold">Étapes (facultatif)</h2>
+          <div class="space-y-2">
+            <div v-for="(s, n) in draftSteps" :key="n" class="flex gap-2">
+              <span class="pt-2 font-bold text-brand-600">{{ n + 1 }}</span>
+              <textarea v-model="s.text" rows="2" class="input w-full" placeholder="Décris l'étape"></textarea>
+              <button class="btn" type="button" title="Supprimer" @click="removeStepRow(n)">✕</button>
+            </div>
+          </div>
+          <button class="btn mt-2" type="button" @click="addStepRow">+ Ajouter une étape</button>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button class="btn" :disabled="saving" @click="saveEdit">{{ saving ? 'Enregistrement…' : '💾 Enregistrer' }}</button>
+          <button class="btn" :disabled="saving" @click="editing = false">Annuler</button>
+          <span v-if="saveMsg" class="text-sm">{{ saveMsg }}</span>
+        </div>
+      </section>
+
+      <div v-else class="grid gap-6 md:grid-cols-3">
         <section class="card p-5 md:col-span-1">
           <h2 class="mb-1 font-semibold">Ingrédients ({{ r.servings }} pers.)</h2>
-          <p class="mb-3 text-xs text-stone-500">Coche ce que tu as déjà à la maison.</p>
+          <p v-if="r.ingredients.length" class="mb-3 text-xs text-stone-500">Coche ce que tu as déjà à la maison.</p>
+          <p v-else class="mb-3 text-sm text-stone-500">
+            Aucun ingrédient pour l'instant.<span v-if="isAdmin"> Utilise « Modifier ingrédients et étapes » pour les saisir.</span>
+          </p>
           <ul class="space-y-1.5 text-sm">
             <li v-for="i in r.ingredients" :key="i.id">
               <label class="flex cursor-pointer items-start gap-2">
@@ -63,13 +247,14 @@ async function addMissing() {
               </label>
             </li>
           </ul>
-          <button class="btn mt-4 w-full" @click="addMissing">🛒 Ajouter le reste aux courses</button>
+          <button v-if="r.ingredients.length" class="btn mt-4 w-full" @click="addMissing">🛒 Ajouter le reste aux courses</button>
           <p v-if="msg" class="mt-2 text-sm">{{ msg }}
             <RouterLink to="/courses" class="text-brand-600 underline">Voir la liste</RouterLink>
           </p>
         </section>
         <section class="card p-5 md:col-span-2">
           <h2 class="mb-3 font-semibold">Préparation</h2>
+          <p v-if="!r.steps.length" class="text-sm text-stone-500">Pas d'étapes : regarde la vidéo ci-dessus.</p>
           <ol class="space-y-3 text-sm">
             <li v-for="(s, n) in r.steps" :key="s.id" class="flex gap-3">
               <span class="font-bold text-brand-600">{{ n + 1 }}</span>
