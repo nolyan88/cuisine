@@ -1,23 +1,22 @@
-import { createApp } from 'vue'
-import { createRouter, createWebHistory } from 'vue-router'
-import App from './App.vue'
-import Login from './pages/Login.vue'
-import Recipes from './pages/Recipes.vue'
-import RecipeDetail from './pages/RecipeDetail.vue'
-import { session } from './session.js'
+import { createApp } from 'vue';
+import { createRouter, createWebHistory } from 'vue-router';
+import App from './App.vue';
+import './style.css';
+import Login from './views/Login.vue';
+import Recipes from './views/Recipes.vue';
+import RecipeDetail from './views/RecipeDetail.vue';
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/recettes' },
+    { path: '/', component: Recipes },
+    { path: '/recette/:id', component: RecipeDetail, props: true },
     { path: '/login', component: Login },
-    { path: '/recettes', component: Recipes },
-    { path: '/recettes/:id', component: RecipeDetail }
-  ]
-})
+  ],
+});
 
-createApp(App).use(router).mount('#app')
+createApp(App).use(router).mount('#app');
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
