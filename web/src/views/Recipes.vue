@@ -43,30 +43,30 @@ function reset() {
   <div class="space-y-5">
     <div class="card space-y-3 p-4">
       <input v-model="f.q" class="input w-full" placeholder="Rechercher une recette…" />
-      <div class="flex flex-wrap items-center gap-2">
-        <select v-model="f.category" class="input">
+      <div class="grid grid-cols-2 items-center gap-2 md:grid-cols-3 lg:grid-cols-6">
+        <select v-model="f.category" class="input w-full">
           <option value="">Toutes catégories</option>
           <option v-for="c in filters.categories" :key="c" :value="c">{{ c }}</option>
         </select>
-        <select v-model="f.diet" class="input">
+        <select v-model="f.diet" class="input w-full">
           <option value="">Tous régimes</option>
           <option v-for="d in filters.diets" :key="d" :value="d">{{ d }}</option>
         </select>
-        <select v-model="f.difficulty" class="input">
+        <select v-model="f.difficulty" class="input w-full">
           <option value="">Difficulté</option>
           <option value="facile">Facile</option>
           <option value="moyen">Moyen</option>
           <option value="difficile">Difficile</option>
         </select>
-        <select v-model="f.maxTime" class="input">
+        <select v-model="f.maxTime" class="input w-full">
           <option value="">Durée max</option>
           <option value="20">20 min</option>
           <option value="30">30 min</option>
           <option value="60">1 h</option>
           <option value="120">2 h</option>
         </select>
-        <button class="chip" :class="{ 'chip-on': f.favorites }" @click="f.favorites = !f.favorites">♥ Favoris</button>
-        <button class="btn-ghost" @click="reset">Réinitialiser</button>
+        <button class="chip w-full justify-center" :class="{ 'chip-on': f.favorites }" @click="f.favorites = !f.favorites">♥ Favoris</button>
+        <button class="btn-ghost w-full" @click="reset">Réinitialiser</button>
       </div>
     </div>
 
