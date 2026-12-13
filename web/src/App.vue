@@ -19,6 +19,7 @@ async function out() {
     <div class="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
       <RouterLink to="/" class="text-lg font-bold text-brand-600">🍳 Cuisine</RouterLink>
       <div class="flex-1"></div>
+      <RouterLink to="/admin" class="btn-ghost">Import</RouterLink>
       <span class="text-sm text-stone-500">{{ session.user.username }}</span>
       <button class="btn-ghost" @click="out">Déconnexion</button>
     </div>
