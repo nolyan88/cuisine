@@ -3,6 +3,7 @@ import { db } from '../db.js';
 import { isAllowed, getSitemapsFromRobots, USER_AGENT } from './robots.js';
 import { parseRecipeFromHtml } from './parse.js';
 import { downloadImage } from './images.js';
+import { isSocialUrl, importSocial } from './social.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -16,6 +17,9 @@ async function fetchText(url) {
 }
 
 export async function importUrl(url, sourceName = null) {
+  // Réseaux sociaux (TikTok, Instagram, YouTube) : légende + IA
+  if (isSocialUrl(url)) return importSocial(url);
+
   if (!(await isAllowed(url))) return { ok: false, reason: 'Interdit par robots.txt' };
   const exists = db.prepare('SELECT id FROM recipes WHERE source_url = ?').get(url);
   if (exists) return { ok: false, reason: 'Déjà importée', id: exists.id };
