@@ -111,6 +111,15 @@ CREATE INDEX IF NOT EXISTS idx_steps_recipe ON steps(recipe_id);
 CREATE INDEX IF NOT EXISTS idx_recipes_cat ON recipes(category);
 `);
 
+// Migrations : ajout de colonnes sur une base existante (sans effet si déjà présentes)
+function addColumnIfMissing(table, column, definition) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+addColumnIfMissing('recipes', 'video_url', 'TEXT');
+
 export function getSetting(key, fallback = null) {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
   return row ? row.value : fallback;
