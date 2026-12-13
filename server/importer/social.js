@@ -1,5 +1,5 @@
 import { db, getSetting } from '../db.js';
-import { downloadImage } from './images.js';
+import { downloadImage } from '../routes/images.js';
 import { guessAisle } from '../aisles.js';
 
 const UA = 'Mozilla/5.0 (compatible; CuisineBot/1.0)';
