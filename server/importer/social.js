@@ -102,6 +102,49 @@ async function structureWithAI(text) {
   return JSON.parse(m[0]);
 }
 
+function sourceNameFor(url, author) {
+  const host = new URL(url).hostname.replace(/^www\./, '');
+  const name = /tiktok/.test(host) ? 'TikTok' : /instagram/.test(host) ? 'Instagram' : 'YouTube';
+  return author ? `${name} · ${author}` : name;
+}
+
+// Enregistre juste le lien : titre, légende, miniature, lien. Pas d'IA.
+// Les ingrédients et étapes se saisissent ensuite à la main sur la fiche.
+export async function saveSocialLink(url) {
+  const exists = db.prepare('SELECT id FROM recipes WHERE source_url = ?').get(url);
+  if (exists) return { ok: false, reason: 'Déjà enregistrée', id: exists.id };
+
+  let info = null;
+  try {
+    info = await fetchOembed(url);
+  } catch {}
+  const meta = await fetchMeta(url);
+
+  const caption = info?.title || meta?.title || '';
+  const author = info?.author_name || '';
+  const description = meta?.description || '';
+  const thumb = info?.thumbnail_url || meta?.thumbnail_url || null;
+
+  let image = null;
+  try {
+    image = await downloadImage(thumb);
+  } catch {}
+
+  const sourceName = sourceNameFor(url, author);
+  const baseName = sourceName.split(' · ')[0];
+  const title = (caption.split('\n')[0] || `Vidéo ${baseName}`).slice(0, 120);
+  const fullText = [caption, description].filter((t, i, a) => t && a.indexOf(t) === i).join('\n\n');
+
+  const ins = db
+    .prepare(
+      `INSERT INTO recipes (title, description, image, source_url, source_name, category, diet, difficulty,
+       prep_minutes, cook_minutes, servings, tags, video_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    )
+    .run(title, fullText.slice(0, 2000), image, url, sourceName, '', '', 'moyen', 0, 0, 4, 'vidéo', url);
+
+  return { ok: true, id: ins.lastInsertRowid, title };
+}
+
 export async function importSocial(url) {
   const exists = db.prepare('SELECT id FROM recipes WHERE source_url = ?').get(url);
   if (exists) return { ok: false, reason: 'Déjà importée', id: exists.id };
@@ -137,8 +180,7 @@ export async function importSocial(url) {
     image = await downloadImage(thumb);
   } catch {}
 
-  const host = new URL(url).hostname.replace(/^www\./, '');
-  const sourceName = /tiktok/.test(host) ? 'TikTok' : /instagram/.test(host) ? 'Instagram' : 'YouTube';
+  const sourceName = sourceNameFor(url, author);
   const steps = Array.isArray(r.steps) && r.steps.length
     ? r.steps
     : [{ text: `Voir la vidéo d'origine : ${url}`, timer_seconds: null }];
@@ -147,21 +189,22 @@ export async function importSocial(url) {
     const ins = db
       .prepare(
         `INSERT INTO recipes (title, description, image, source_url, source_name, category, diet, difficulty,
-         prep_minutes, cook_minutes, servings, tags) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+         prep_minutes, cook_minutes, servings, tags, video_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
       )
       .run(
         String(r.title || title || 'Recette ' + sourceName).slice(0, 200),
         String(r.description || '').slice(0, 500),
         image,
         url,
-        author ? `${sourceName} · ${author}` : sourceName,
+        sourceName,
         r.category || '',
         r.diet || '',
         ['facile', 'moyen', 'difficile'].includes(r.difficulty) ? r.difficulty : 'moyen',
         Number(r.prep_minutes) || 0,
         Number(r.cook_minutes) || 0,
         Number(r.servings) || 4,
-        String(r.tags || '')
+        String(r.tags || ''),
+        url
       );
     const id = ins.lastInsertRowid;
     const insIng = db.prepare('INSERT INTO ingredients (recipe_id, position, qty, unit, name, aisle) VALUES (?,?,?,?,?,?)');
