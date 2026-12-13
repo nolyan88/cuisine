@@ -169,3 +169,76 @@ body.dark {
 }
 body.dark .k-sel option { background: #1c1917; color: #f5f5f4; }
 body.dark .k-soft { color: #f5f5f4; }
+
+/* ---------- Compatibilité avec les anciennes classes ---------- */
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  backdrop-filter: blur(var(--card-blur));
+  -webkit-backdrop-filter: blur(var(--card-blur));
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+}
+.btn,
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1rem;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.75);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--field);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1.5px rgba(120, 113, 108, 0.35);
+  transition: transform 0.15s, filter 0.15s;
+}
+.btn:active,
+.btn-ghost:active { transform: scale(0.96); }
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1rem;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.75);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: #fff;
+  background: linear-gradient(135deg, var(--g1), var(--g2));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--g1) 40%, transparent);
+  transition: transform 0.15s, filter 0.15s;
+}
+.btn-primary:hover { filter: brightness(1.08); }
+.btn-primary:active { transform: scale(0.96); }
+.btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+.input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.6rem 0.85rem;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.75);
+  background: var(--field);
+  color: var(--text);
+  font-size: 0.9rem;
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px rgba(120, 113, 108, 0.25);
+}
+.input:focus { box-shadow: inset 0 0 0 2px var(--acc); }
+.chip {
+  display: inline-flex;
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  background: var(--field);
+}
+.chip-on {
+  color: #fff;
+  background: linear-gradient(135deg, var(--g1), var(--g2));
+}
+.text-brand-600 { color: var(--acc); }
