@@ -40,7 +40,13 @@ async function fetchMeta(url) {
       const m =
         html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]+content=["']([^"']*)["']`, 'i')) ||
         html.match(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]+(?:property|name)=["']${prop}["']`, 'i'));
-      return m ? m[1].replace(/"/g, '"').replace(/&/g, '&').replace(/'/g, "'") : '';
+      return m
+        ? m[1]
+            .replace(/"/g, '"')
+            .replace(/&/g, '&')
+            .replace(/'/g, "'")
+            .replace(/'/g, "'")
+        : '';
     };
     return {
       title: pick('og:title'),
