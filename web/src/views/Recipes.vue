@@ -42,62 +42,62 @@ function reset() {
 }
 
 function diffClass(d) {
-  return d === 'facile' ? 'tag-facile' : d === 'difficile' ? 'tag-difficile' : 'tag-moyen';
+  return d === 'facile' ? 'k-tag-facile' : d === 'difficile' ? 'k-tag-difficile' : 'k-tag-moyen';
 }
 </script>
 
 <template>
   <div class="space-y-5">
-    <div class="card space-y-3 p-4">
-      <input v-model="f.q" class="input w-full" placeholder="🔍 Rechercher une recette…" />
+    <div class="k-card space-y-3 p-4">
+      <input v-model="f.q" class="k-input" placeholder="🔍 Rechercher une recette…" />
       <div class="flex flex-wrap items-center gap-2">
-        <select v-model="f.category" class="sel-orange">
+        <select v-model="f.category" class="k-sel k-sel-orange">
           <option value="">🍽️ Toutes catégories</option>
           <option v-for="c in filters.categories" :key="c" :value="c">{{ c }}</option>
         </select>
-        <select v-model="f.diet" class="sel-emerald">
+        <select v-model="f.diet" class="k-sel k-sel-green">
           <option value="">🥗 Tous régimes</option>
           <option v-for="d in filters.diets" :key="d" :value="d">{{ d }}</option>
         </select>
-        <select v-model="f.difficulty" class="sel-violet">
+        <select v-model="f.difficulty" class="k-sel k-sel-violet">
           <option value="">💪 Difficulté</option>
           <option value="facile">Facile</option>
           <option value="moyen">Moyen</option>
           <option value="difficile">Difficile</option>
         </select>
-        <select v-model="f.maxTime" class="sel-sky">
+        <select v-model="f.maxTime" class="k-sel k-sel-blue">
           <option value="">⏱️ Durée max</option>
           <option value="20">20 min</option>
           <option value="30">30 min</option>
           <option value="60">1 h</option>
           <option value="120">2 h</option>
         </select>
-        <button class="chip-fav" :class="{ 'chip-fav-on': f.favorites }" @click="f.favorites = !f.favorites">♥ Favoris</button>
-        <button class="btn-primary" @click="reset">↺ Réinitialiser</button>
+        <button class="k-fav" :class="{ on: f.favorites }" @click="f.favorites = !f.favorites">♥ Favoris</button>
+        <button class="k-btn k-primary" @click="reset">↺ Réinitialiser</button>
       </div>
     </div>
 
-    <p v-if="loading" class="text-stone-500">Chargement…</p>
-    <div v-else-if="!recipes.length" class="card p-8 text-center text-stone-500">
+    <p v-if="loading" class="k-muted">Chargement…</p>
+    <div v-else-if="!recipes.length" class="k-card k-muted p-8 text-center">
       Aucune recette ne correspond. Essaie de réinitialiser les filtres ou importe des recettes.
     </div>
 
     <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <RouterLink v-for="r in recipes" :key="r.id" :to="`/recette/${r.id}`" class="card group overflow-hidden transition hover:-translate-y-0.5 hover:shadow-lg">
-        <div class="relative aspect-[4/3] bg-gradient-to-br from-orange-100 to-pink-100">
+      <RouterLink v-for="r in recipes" :key="r.id" :to="`/recette/${r.id}`" class="k-card overflow-hidden transition hover:-translate-y-1" style="text-decoration: none; color: inherit">
+        <div class="relative" style="aspect-ratio: 4 / 3; background: linear-gradient(135deg, var(--g1), var(--g2))">
           <img v-if="r.image" :src="r.image" :alt="r.title" loading="lazy" class="h-full w-full object-cover" />
           <div v-else class="flex h-full items-center justify-center text-5xl">🍽️</div>
-          <button class="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-1 text-lg shadow" @click="toggleFav(r, $event)">
+          <button class="absolute right-2 top-2 cursor-pointer rounded-full border-0 bg-white/90 px-2 py-1 text-lg shadow" @click="toggleFav(r, $event)">
             {{ r.is_favorite ? '❤️' : '🤍' }}
           </button>
         </div>
         <div class="space-y-2 p-4">
           <h3 class="font-semibold leading-snug">{{ r.title }}</h3>
           <div class="flex flex-wrap gap-1.5">
-            <span v-if="r.category" class="tag-cat">{{ r.category }}</span>
-            <span v-if="r.diet" class="tag-diet">{{ r.diet }}</span>
-            <span class="tag-time">⏱ {{ (r.prep_minutes || 0) + (r.cook_minutes || 0) }} min</span>
-            <span v-if="r.difficulty" :class="diffClass(r.difficulty)">{{ r.difficulty }}</span>
+            <span v-if="r.category" class="k-tag k-tag-cat">{{ r.category }}</span>
+            <span v-if="r.diet" class="k-tag k-tag-diet">{{ r.diet }}</span>
+            <span class="k-tag k-tag-time">⏱ {{ (r.prep_minutes || 0) + (r.cook_minutes || 0) }} min</span>
+            <span v-if="r.difficulty" class="k-tag" :class="diffClass(r.difficulty)">{{ r.difficulty }}</span>
           </div>
         </div>
       </RouterLink>
