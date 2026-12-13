@@ -114,8 +114,46 @@ function sourceNameFor(url, author) {
   return author ? `${name} · ${author}` : name;
 }
 
-// Enregistre juste le lien : titre, légende, miniature, lien. Pas d'IA.
-// Les ingrédients et étapes se saisissent ensuite à la main sur la fiche.
+// Écrit le contenu structuré par l'IA dans une recette existante
+function applyStructured(id, r, url) {
+  const tx = db.transaction(() => {
+    db.prepare(
+      `UPDATE recipes SET title = ?, description = ?, category = ?, diet = ?, difficulty = ?,
+       prep_minutes = ?, cook_minutes = ?, servings = ?, tags = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
+    ).run(
+      String(r.title || '').slice(0, 200) || 'Recette',
+      String(r.description || '').slice(0, 500),
+      r.category || '',
+      r.diet || '',
+      ['facile', 'moyen', 'difficile'].includes(r.difficulty) ? r.difficulty : 'moyen',
+      Number(r.prep_minutes) || 0,
+      Number(r.cook_minutes) || 0,
+      Number(r.servings) || 4,
+      String(r.tags || ''),
+      id
+    );
+    db.prepare('DELETE FROM ingredients WHERE recipe_id = ?').run(id);
+    db.prepare('DELETE FROM steps WHERE recipe_id = ?').run(id);
+    const insIng = db.prepare('INSERT INTO ingredients (recipe_id, position, qty, unit, name, aisle) VALUES (?,?,?,?,?,?)');
+    r.ingredients.forEach((i, n) => {
+      if (!i?.name) return;
+      const qty = i.qty === '' || i.qty == null || isNaN(Number(i.qty)) ? null : Number(i.qty);
+      insIng.run(id, n, qty, i.unit || '', String(i.name), guessAisle(String(i.name)));
+    });
+    const steps = Array.isArray(r.steps) && r.steps.length
+      ? r.steps
+      : [{ text: `Voir la vidéo d'origine : ${url}`, timer_seconds: null }];
+    const insStep = db.prepare('INSERT INTO steps (recipe_id, position, text, timer_seconds) VALUES (?,?,?,?)');
+    steps.forEach((s, n) => {
+      if (!s?.text) return;
+      insStep.run(id, n, String(s.text), s.timer_seconds ? Number(s.timer_seconds) : null);
+    });
+  });
+  tx();
+}
+
+// Enregistre le lien (titre, légende, miniature). Si une clé IA est configurée,
+// tente ensuite de créer automatiquement les ingrédients et les étapes.
 export async function saveSocialLink(url) {
   const exists = db.prepare('SELECT id FROM recipes WHERE source_url = ?').get(url);
   if (exists) return { ok: false, reason: 'Déjà enregistrée', id: exists.id };
@@ -147,8 +185,32 @@ export async function saveSocialLink(url) {
        prep_minutes, cook_minutes, servings, tags, video_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
     )
     .run(title, fullText.slice(0, 2000), image, url, sourceName, '', '', 'moyen', 0, 0, 4, 'vidéo', url);
+  const id = ins.lastInsertRowid;
 
-  return { ok: true, id: ins.lastInsertRowid, title };
+  // Étape automatique : ingrédients et étapes via l'IA (sans bloquer l'enregistrement du lien)
+  let auto = false;
+  let note = '';
+  const hasKey = !!(getSetting('ai_key', '') || process.env.AI_API_KEY);
+  if (!hasKey) {
+    note = 'Clé IA non configurée : ingrédients à saisir à la main';
+  } else if (fullText.length < 30) {
+    note = 'Légende trop courte : ingrédients à saisir à la main';
+  } else {
+    try {
+      const r = await structureWithAI(`Auteur : ${author}\n\nTexte de la publication :\n${fullText}`);
+      if (r?.is_recipe && Array.isArray(r.ingredients) && r.ingredients.length > 0) {
+        applyStructured(id, r, url);
+        auto = true;
+      } else {
+        note = "La légende ne contient pas de recette : ingrédients à saisir à la main";
+      }
+    } catch (e) {
+      note = `IA indisponible (${e.message}) : ingrédients à saisir à la main`;
+    }
+  }
+
+  const finalTitle = db.prepare('SELECT title FROM recipes WHERE id = ?').get(id)?.title || title;
+  return { ok: true, id, title: finalTitle, auto, note };
 }
 
 export async function importSocial(url) {
