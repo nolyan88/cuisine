@@ -1,121 +1,91 @@
-import Fastify from 'fastify';
-import cookie from '@fastify/cookie';
-import fastifyStatic from '@fastify/static';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import fs from 'node:fs';
-import { db, DATA_DIR } from './db.js';
-import { ensureAdmin, login, logout, userFromToken, createUser, changePassword } from './auth.js';
-import recipesRoutes from './routes/recipes.js';
-import adminRoutes from './routes/admin.js';
-import { startScheduler } from './scheduler.js';
+import { db } from '../db.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT || 8080);
+// Tables propres à cette fonctionnalité (sans risque si elles existent déjà ailleurs)
+db.exec(`
+  CREATE TABLE IF NOT EXISTS pantry_items (
+    user_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    PRIMARY KEY (user_id, name)
+  );
+  CREATE TABLE IF NOT EXISTS shopping_list (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    qty REAL,
+    unit TEXT NOT NULL DEFAULT '',
+    aisle TEXT NOT NULL DEFAULT 'Divers',
+    checked INTEGER NOT NULL DEFAULT 0
+  );
+`);
 
-const app = Fastify({ logger: true, trustProxy: true, bodyLimit: 10 * 1024 * 1024 });
-await app.register(cookie);
+const norm = (s) => String(s || '').trim().toLowerCase();
 
-ensureAdmin();
+export default async function shoppingRoutes(app) {
+  const pre = { preHandler: app.requireUser };
 
-// Authentification : lit le cookie de session sur chaque requête
-app.decorateRequest('user', null);
-app.addHook('onRequest', async (req) => {
-  req.user = userFromToken(req.cookies?.session);
-});
+  // Garde-manger
+  app.get('/api/pantry', pre, async (req) =>
+    db.prepare('SELECT name FROM pantry_items WHERE user_id = ?').all(req.user.id).map((r) => r.name)
+  );
 
-app.decorate('requireUser', async (req, reply) => {
-  if (!req.user) return reply.code(401).send({ error: 'Non connecté' });
-});
-app.decorate('requireAdmin', async (req, reply) => {
-  if (!req.user) return reply.code(401).send({ error: 'Non connecté' });
-  if (req.user.role !== 'admin') return reply.code(403).send({ error: 'Réservé à l’administrateur' });
-});
-
-// --- Auth ---
-app.post('/api/auth/login', async (req, reply) => {
-  const { username, password } = req.body || {};
-  const result = login(String(username || ''), String(password || ''));
-  if (!result) return reply.code(401).send({ error: 'Identifiants invalides' });
-  reply.setCookie('session', result.token, {
-    path: '/',
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: req.protocol === 'https',
-    maxAge: 30 * 86400,
+  app.post('/api/pantry', pre, async (req) => {
+    const name = norm(req.body?.name);
+    if (name) db.prepare('INSERT OR IGNORE INTO pantry_items (user_id, name) VALUES (?, ?)').run(req.user.id, name);
+    return { ok: true };
   });
-  return result.user;
-});
 
-app.post('/api/auth/logout', async (req, reply) => {
-  if (req.cookies?.session) logout(req.cookies.session);
-  reply.clearCookie('session', { path: '/' });
-  return { ok: true };
-});
+  // POST plutôt que DELETE : certains clients n'envoient pas de corps avec DELETE
+  app.post('/api/pantry/remove', pre, async (req) => {
+    db.prepare('DELETE FROM pantry_items WHERE user_id = ? AND name = ?').run(req.user.id, norm(req.body?.name));
+    return { ok: true };
+  });
 
-app.get('/api/auth/me', async (req) => req.user || null);
+  // Liste de courses
+  app.get('/api/shopping', pre, async (req) =>
+    db.prepare('SELECT * FROM shopping_list WHERE user_id = ? ORDER BY aisle, name').all(req.user.id)
+  );
 
-app.post('/api/auth/password', { preHandler: app.requireUser }, async (req, reply) => {
-  const { password } = req.body || {};
-  if (!password || String(password).length < 8)
-    return reply.code(400).send({ error: 'Mot de passe : 8 caractères minimum' });
-  changePassword(req.user.id, String(password));
-  reply.clearCookie('session', { path: '/' });
-  return { ok: true };
-});
+  // Ajoute les ingrédients manquants et fusionne les doublons (même nom + même unité)
+  app.post('/api/shopping/add', pre, async (req) => {
+    const items = req.body?.items || [];
+    const find = db.prepare(
+      'SELECT id, qty FROM shopping_list WHERE user_id = ? AND lower(name) = ? AND unit = ? AND checked = 0'
+    );
+    const upd = db.prepare('UPDATE shopping_list SET qty = ? WHERE id = ?');
+    const ins = db.prepare(
+      'INSERT INTO shopping_list (user_id, name, qty, unit, aisle) VALUES (?, ?, ?, ?, ?)'
+    );
+    let added = 0;
+    for (const i of items) {
+      const name = norm(i.name);
+      if (!name) continue;
+      const unit = i.unit || '';
+      const qty = i.qty == null ? null : Number(i.qty);
+      const row = find.get(req.user.id, name, unit);
+      if (row) {
+        if (row.qty != null && qty != null) upd.run(row.qty + qty, row.id);
+      } else {
+        ins.run(req.user.id, name, qty, unit, i.aisle || 'Divers');
+      }
+      added++;
+    }
+    return { ok: true, added };
+  });
 
-// --- Gestion des utilisateurs (admin) ---
-app.get('/api/admin/users', { preHandler: app.requireAdmin }, async () =>
-  db.prepare('SELECT id, username, role, created_at FROM users ORDER BY id').all()
-);
+  app.put('/api/shopping/:id', pre, async (req) => {
+    db.prepare('UPDATE shopping_list SET checked = ? WHERE id = ? AND user_id = ?').run(
+      req.body?.checked ? 1 : 0, req.params.id, req.user.id
+    );
+    return { ok: true };
+  });
 
-app.post('/api/admin/users', { preHandler: app.requireAdmin }, async (req, reply) => {
-  const { username, password, role } = req.body || {};
-  if (!username || !password || String(password).length < 8)
-    return reply.code(400).send({ error: 'Nom et mot de passe (8 caractères min.) requis' });
-  try {
-    const id = createUser(String(username).trim(), String(password), role === 'admin' ? 'admin' : 'user');
-    return { id };
-  } catch {
-    return reply.code(409).send({ error: 'Ce nom existe déjà' });
-  }
-});
+  app.post('/api/shopping/clear-checked', pre, async (req) => {
+    db.prepare('DELETE FROM shopping_list WHERE user_id = ? AND checked = 1').run(req.user.id);
+    return { ok: true };
+  });
 
-app.delete('/api/admin/users/:id', { preHandler: app.requireAdmin }, async (req, reply) => {
-  const id = Number(req.params.id);
-  if (id === req.user.id) return reply.code(400).send({ error: 'Impossible de vous supprimer vous-même' });
-  db.prepare('DELETE FROM users WHERE id = ?').run(id);
-  return { ok: true };
-});
-
-app.post('/api/admin/users/:id/password', { preHandler: app.requireAdmin }, async (req, reply) => {
-  const { password } = req.body || {};
-  if (!password || String(password).length < 8)
-    return reply.code(400).send({ error: 'Mot de passe : 8 caractères minimum' });
-  changePassword(Number(req.params.id), String(password));
-  return { ok: true };
-});
-
-// --- Routes métier ---
-await app.register(recipesRoutes);
-await app.register(adminRoutes);
-startScheduler(app.log);
-
-// --- Images locales et front ---
-await app.register(fastifyStatic, {
-  root: path.join(DATA_DIR, 'images'),
-  prefix: '/images/',
-  maxAge: '30d',
-  decorateReply: false,
-});
-
-const webDir = path.join(__dirname, '..', 'web-dist');
-if (fs.existsSync(webDir)) {
-  await app.register(fastifyStatic, { root: webDir, prefix: '/', wildcard: false });
-  app.setNotFoundHandler((req, reply) => {
-    if (req.url.startsWith('/api/')) return reply.code(404).send({ error: 'Introuvable' });
-    return reply.sendFile('index.html');
+  app.post('/api/shopping/clear', pre, async (req) => {
+    db.prepare('DELETE FROM shopping_list WHERE user_id = ?').run(req.user.id);
+    return { ok: true };
   });
 }
-
-app.listen({ port: PORT, host: '0.0.0.0' });
