@@ -8,10 +8,14 @@ const msg = ref('');
 const busy = ref(false);
 const hours = ref(0);
 const form = reactive({ name: '', url: '', kind: 'sitemap', max_per_run: 20 });
+const ai = reactive({ configured: false, model: '', key: '' });
 
 async function loadAll() {
   sources.value = await api.get('/api/admin/sources');
   hours.value = (await api.get('/api/admin/settings')).auto_import_hours;
+  const a = await api.get('/api/admin/ai');
+  ai.configured = a.configured;
+  ai.model = a.model;
 }
 onMounted(loadAll);
 
@@ -27,6 +31,14 @@ async function importOne() {
     msg.value = '⚠️ ' + (e.message || 'Erreur');
   }
   busy.value = false;
+}
+
+async function saveAi() {
+  const r = await api.put('/api/admin/ai', { key: ai.key, model: ai.model });
+  ai.configured = r.configured;
+  ai.model = r.model;
+  ai.key = '';
+  msg.value = r.configured ? '✅ Réglages IA enregistrés' : '⚠️ Aucune clé enregistrée';
 }
 
 async function addSource() {
@@ -65,9 +77,31 @@ async function saveHours() {
   <div class="space-y-5">
     <div class="card space-y-3 p-4">
       <h2 class="text-lg font-semibold">Importer une recette</h2>
+      <p class="text-sm text-stone-500">
+        Colle l'adresse d'un site de recettes, ou d'une vidéo TikTok, Instagram ou YouTube
+        (la légende est analysée par l'IA : la recette doit y être écrite).
+      </p>
       <div class="flex gap-2">
-        <input v-model="url" class="input w-full" placeholder="Colle l'adresse d'une recette (https://…)" @keyup.enter="importOne" />
-        <button class="btn" :disabled="busy" @click="importOne">Importer</button>
+        <input v-model="url" class="input w-full" placeholder="https://…" @keyup.enter="importOne" />
+        <button class="btn-primary" :disabled="busy" @click="importOne">Importer</button>
+      </div>
+    </div>
+
+    <div class="card space-y-3 p-4">
+      <h2 class="text-lg font-semibold">
+        Réglages IA
+        <span class="ml-2 text-sm font-normal" :class="ai.configured ? 'text-green-600' : 'text-red-500'">
+          {{ ai.configured ? '● clé configurée' : '● clé manquante' }}
+        </span>
+      </h2>
+      <p class="text-sm text-stone-500">
+        Clé API Anthropic (console.anthropic.com → API Keys). Elle reste sur ton serveur.
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <input v-model="ai.key" type="password" autocomplete="off" class="input flex-1"
+               :placeholder="ai.configured ? 'Nouvelle clé (laisser vide pour garder l’actuelle)' : 'sk-ant-…'" />
+        <input v-model="ai.model" class="input w-64" placeholder="Modèle" />
+        <button class="btn-ghost" @click="saveAi">Enregistrer</button>
       </div>
     </div>
 
@@ -82,7 +116,7 @@ async function saveHours() {
           <option value="page">Une seule page</option>
         </select>
         <input v-model.number="form.max_per_run" type="number" min="1" class="input w-24" title="Recettes max par import" />
-        <button class="btn" @click="addSource">Ajouter</button>
+        <button class="btn-primary" @click="addSource">Ajouter</button>
       </div>
 
       <ul class="divide-y divide-stone-100">
@@ -92,7 +126,7 @@ async function saveHours() {
             <div class="text-xs text-stone-500">{{ s.url }} · max {{ s.max_per_run }} par import · dernier : {{ s.last_run || 'jamais' }}</div>
           </div>
           <div class="flex gap-2">
-            <button class="btn" :disabled="busy" @click="runSource(s)">Importer maintenant</button>
+            <button class="btn-primary" :disabled="busy" @click="runSource(s)">Importer maintenant</button>
             <button class="btn-ghost" @click="removeSource(s)">Supprimer</button>
           </div>
         </li>
