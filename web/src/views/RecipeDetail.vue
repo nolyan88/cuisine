@@ -1,13 +1,17 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { useRouter } from 'vue-router';
 import { api } from '../api.js';
 
 const props = defineProps({ id: String });
+const router = useRouter();
 const r = ref(null);
 const error = ref('');
 const have = ref({});
 const msg = ref('');
 const me = ref(null);
+const deleting = ref(false);
+const tiktokFailed = ref(false);
 
 // Édition (admin) : enregistrement automatique
 const editing = ref(false);
@@ -66,11 +70,14 @@ onMounted(async () => {
     await load();
     await nextTick();
     // Le lecteur TikTok est chargé via le script officiel
-    if (videoKind.value === 'tiktok' && !document.getElementById('tiktok-embed-js')) {
+    if (videoKind.value === 'tiktok' && tiktokId.value && !document.getElementById('tiktok-embed-js')) {
       const s = document.createElement('script');
       s.id = 'tiktok-embed-js';
       s.async = true;
       s.src = 'https://www.tiktok.com/embed.js';
+      s.onerror = () => {
+        tiktokFailed.value = true;
+      };
       document.body.appendChild(s);
     }
   } catch (e) {
@@ -113,6 +120,21 @@ async function addMissing() {
   }
   await api.post('/api/shopping/add', { items });
   msg.value = `✅ ${items.length} ingrédient(s) ajouté(s) à la liste de courses`;
+}
+
+// ---- Suppression de la recette (admin) ----
+async function removeRecipe() {
+  if (!confirm(`Supprimer la recette « ${r.value.title} » ? Cette action est définitive.`)) return;
+  deleting.value = true;
+  try {
+    await api.del(`/api/recipes/${props.id}`);
+    await router.push('/');
+    window.dispatchEvent(new Event('recipes-changed'));
+  } catch (e) {
+    error.value = e.message || 'Suppression impossible';
+  } finally {
+    deleting.value = false;
+  }
 }
 
 // ---- Édition avec enregistrement automatique ----
@@ -213,14 +235,14 @@ async function finishEdit() {
   <div>
     <RouterLink to="/" class="text-sm text-stone-500 hover:underline">← Retour aux recettes</RouterLink>
     <p v-if="error" class="mt-4 text-red-600">{{ error }}</p>
-    <article v-else-if="r" class="mt-4 space-y-6">
+    <article v-if="r" class="mt-4 space-y-6">
       <h1 class="text-3xl font-bold">{{ r.title }}</h1>
       <img v-if="r.image && !videoKind" :src="r.image" :alt="r.title" class="max-h-96 w-full rounded-2xl object-cover" />
 
       <!-- Vidéo intégrée (TikTok / Instagram / YouTube) -->
       <section v-if="videoKind" class="card flex flex-col items-center gap-3 p-4">
         <blockquote
-          v-if="videoKind === 'tiktok' && tiktokId"
+          v-if="videoKind === 'tiktok' && tiktokId && !tiktokFailed"
           class="tiktok-embed"
           :cite="r.video_url"
           :data-video-id="tiktokId"
@@ -228,6 +250,10 @@ async function finishEdit() {
         >
           <section></section>
         </blockquote>
+        <div v-else-if="videoKind === 'tiktok'" class="flex flex-col items-center gap-3">
+          <img v-if="r.image" :src="r.image" :alt="r.title" class="max-h-96 rounded-2xl object-cover" />
+          <a :href="r.video_url" target="_blank" rel="noopener" class="btn-primary">▶ Voir sur TikTok</a>
+        </div>
         <iframe
           v-else-if="videoKind === 'youtube' && youtubeId"
           :src="`https://www.youtube.com/embed/${youtubeId}`"
@@ -248,8 +274,11 @@ async function finishEdit() {
 
       <p class="whitespace-pre-line text-stone-600">{{ r.description }}</p>
 
-      <div v-if="isAdmin && !editing" class="flex justify-end">
+      <div v-if="isAdmin && !editing" class="flex justify-end gap-2">
         <button class="btn-ghost" @click="startEdit">✏️ Modifier la recette</button>
+        <button class="btn-ghost text-red-600" :disabled="deleting" @click="removeRecipe">
+          {{ deleting ? 'Suppression…' : '🗑️ Supprimer' }}
+        </button>
       </div>
 
       <!-- Mode édition : tout s'enregistre automatiquement -->
