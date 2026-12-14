@@ -3,6 +3,7 @@
 :root {
   --g1: #f97316;
   --g2: #ec4899;
+  --acc: #f97316;
   --bg1: #fff7ed;
   --bg2: #fdf2f8;
   --bg-angle: 135deg;
@@ -15,6 +16,14 @@
   --field: rgba(255, 255, 255, 0.9);
   --head-bg: rgba(255, 255, 255, 0.6);
   --font-size: 16px;
+
+  /* Couleurs des boutons de la barre (réglées depuis Paramètres) */
+  --btn-courses-from: #fb923c;
+  --btn-courses-to: #f59e0b;
+  --btn-import-from: #8b5cf6;
+  --btn-import-to: #6366f1;
+  --btn-params-from: #ec4899;
+  --btn-params-to: #f43f5e;
 }
 
 html { font-size: var(--font-size); }
@@ -38,6 +47,7 @@ body.bg-radial {
 }
 .k-muted { color: var(--muted); }
 
+/* ---------- Cartes ---------- */
 .k-card {
   background: var(--card-bg);
   border: 1px solid var(--card-border);
@@ -53,6 +63,7 @@ body.bg-radial {
   border-bottom: 1px solid var(--card-border);
 }
 
+/* ---------- Boutons ---------- */
 .k-btn {
   display: inline-flex;
   align-items: center;
@@ -66,10 +77,25 @@ body.bg-radial {
   color: #fff;
   cursor: pointer;
   text-decoration: none;
-  transition: transform 0.15s, filter 0.15s;
+  transition: transform 0.15s, filter 0.15s, box-shadow 0.15s;
 }
 .k-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .k-btn:active { transform: scale(0.96); }
+.k-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Boutons de la barre, colorés par variables */
+.k-btn-courses {
+  background: linear-gradient(135deg, var(--btn-courses-from), var(--btn-courses-to));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--btn-courses-from) 35%, transparent);
+}
+.k-btn-import {
+  background: linear-gradient(135deg, var(--btn-import-from), var(--btn-import-to));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--btn-import-from) 35%, transparent);
+}
+.k-btn-params {
+  background: linear-gradient(135deg, var(--btn-params-from), var(--btn-params-to));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--btn-params-from) 35%, transparent);
+}
 
 /* Boutons à dégradé */
 .k-primary { background: linear-gradient(135deg, var(--g1), var(--g2)); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12); }
@@ -83,6 +109,36 @@ body.bg-radial {
   box-shadow: inset 0 0 0 1.5px rgba(120, 113, 108, 0.35);
 }
 
+/* ---------- Choix (thèmes, palettes) ---------- */
+.k-choice {
+  padding: 0.5rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--text);
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1.5px rgba(120, 113, 108, 0.2);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.k-choice:hover { transform: translateY(-2px); }
+.k-choice-on { box-shadow: inset 0 0 0 2.5px var(--acc), 0 6px 16px rgba(0, 0, 0, 0.08); }
+
+/* ---------- Sélecteur de couleur ---------- */
+.k-color {
+  width: 3rem;
+  height: 2.2rem;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.5);
+  background: none;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1.5px rgba(120, 113, 108, 0.3);
+}
+.k-color::-webkit-color-swatch-wrapper { padding: 3px; }
+.k-color::-webkit-color-swatch { border: 0; border-radius: calc(var(--radius) * 0.4); }
+.k-color::-moz-color-swatch { border: 0; border-radius: calc(var(--radius) * 0.4); }
+
+/* ---------- Champs ---------- */
 .k-input {
   width: 100%;
   box-sizing: border-box;
@@ -95,7 +151,11 @@ body.bg-radial {
   outline: none;
   box-shadow: inset 0 0 0 1.5px rgba(120, 113, 108, 0.25);
 }
+.k-input:focus { box-shadow: inset 0 0 0 2px var(--acc); }
 
+input[type="range"] { accent-color: var(--acc); }
+
+/* ---------- Mode sombre ---------- */
 body.dark {
   --text: #f5f5f4;
   --muted: #a8a29e;
@@ -104,3 +164,5 @@ body.dark {
   --field: rgba(255, 255, 255, 0.08);
   --head-bg: rgba(20, 18, 28, 0.6);
 }
+body.dark .k-sel option { background: #1c1917; color: #f5f5f4; }
+body.dark .k-soft { color: #f5f5f4; }
