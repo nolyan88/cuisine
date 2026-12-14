@@ -1,10 +1,21 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { db, getSetting } from '../db.js';
 import { downloadImage } from './images.js';
 import { guessAisle } from '../aisles.js';
 
+const run = promisify(execFile);
 const UA = 'Mozilla/5.0 (compatible; CuisineBot/1.0)';
-const DEFAULT_BASE = 'https://api.mammouth.ai/v1';
-const DEFAULT_MODEL = 'gpt-4.1';
+const YTDLP = process.env.YTDLP_PATH || 'yt-dlp';
+
+export const DEFAULT_BASE = 'https://api.mammouth.ai/v1';
+export const DEFAULT_MODEL = 'gpt-4.1';
+export const DEFAULT_STT_BASE = 'https://api.openai.com/v1';
+export const DEFAULT_STT_MODEL = 'whisper-1';
+export const DEFAULT_MAX_MINUTES = 20;
 
 export function isSocialUrl(url) {
   try {
@@ -14,6 +25,32 @@ export function isSocialUrl(url) {
     return false;
   }
 }
+
+/* ---------- Réglages ---------- */
+
+function aiKey() {
+  return getSetting('ai_key', '') || process.env.AI_API_KEY || '';
+}
+function aiBase() {
+  return (getSetting('ai_base_url', '') || DEFAULT_BASE).replace(/\/+$/, '');
+}
+function sttBase() {
+  return (getSetting('stt_base_url', '') || process.env.STT_BASE_URL || DEFAULT_STT_BASE).replace(/\/+$/, '');
+}
+function sttKey() {
+  const k = getSetting('stt_key', '') || process.env.STT_API_KEY || '';
+  if (k) return k;
+  // Même fournisseur que l'IA de texte : on réutilise sa clé
+  return sttBase() === aiBase() ? aiKey() : '';
+}
+function transcribeEnabled() {
+  return getSetting('transcribe_enabled', '1') !== '0';
+}
+function maxSeconds() {
+  return (Number(getSetting('transcribe_max_minutes', String(DEFAULT_MAX_MINUTES))) || DEFAULT_MAX_MINUTES) * 60;
+}
+
+/* ---------- Récupération des métadonnées ---------- */
 
 async function fetchOembed(url) {
   const host = new URL(url).hostname;
@@ -58,7 +95,164 @@ async function fetchMeta(url) {
   }
 }
 
-const PROMPT = `Tu extrais une recette de cuisine à partir du texte d'une publication de réseau social (légende, hashtags).
+// Infos complètes de la vidéo via yt-dlp (description, sous-titres, durée...)
+async function ytInfo(url) {
+  try {
+    const { stdout } = await run(
+      YTDLP,
+      ['-J', '--no-warnings', '--no-playlist', '--skip-download', url],
+      { timeout: 60000, maxBuffer: 50 * 1024 * 1024 }
+    );
+    return JSON.parse(stdout);
+  } catch (e) {
+    if (e.code === 'ENOENT') return { _missing: true };
+    return null;
+  }
+}
+
+/* ---------- Sous-titres ---------- */
+
+function pickTrack(map) {
+  if (!map) return null;
+  const keys = Object.keys(map);
+  if (!keys.length) return null;
+  const order = [
+    (k) => k.endsWith('-orig'),
+    (k) => k === 'fr',
+    (k) => k.startsWith('fr'),
+    (k) => k === 'en',
+    (k) => k.startsWith('en'),
+  ];
+  for (const test of order) {
+    const k = keys.find(test);
+    if (k) return map[k];
+  }
+  return map[keys[0]];
+}
+
+function vttToText(vtt) {
+  const out = [];
+  for (let line of vtt.split(/\r?\n/)) {
+    line = line.trim();
+    if (!line || line === 'WEBVTT' || line.includes('-->') || /^\d+$/.test(line)) continue;
+    if (/^(Kind|Language|NOTE|STYLE):?/.test(line)) continue;
+    line = line.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+    if (line && out[out.length - 1] !== line) out.push(line);
+  }
+  return out.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+async function fetchSubtitles(info) {
+  const track = pickTrack(info.subtitles) || pickTrack(info.automatic_captions);
+  const fmt = track?.find?.((f) => f.ext === 'vtt');
+  if (!fmt?.url) return '';
+  const res = await fetch(fmt.url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
+  if (!res.ok) return '';
+  return vttToText(await res.text());
+}
+
+/* ---------- Transcription audio (Whisper) ---------- */
+
+async function transcribeAudio(url) {
+  const key = sttKey();
+  if (!key) throw new Error('clé de transcription absente');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cuisine-'));
+  try {
+    await run(
+      YTDLP,
+      [
+        '--no-playlist', '--no-warnings',
+        '-f', 'ba/b',
+        '-x', '--audio-format', 'mp3',
+        '--postprocessor-args', 'ffmpeg:-ac 1 -ar 16000 -b:a 32k',
+        '-o', path.join(dir, 'audio.%(ext)s'),
+        url,
+      ],
+      { timeout: 180000, maxBuffer: 10 * 1024 * 1024 }
+    );
+    const file = (await fs.readdir(dir)).find((n) => n.endsWith('.mp3'));
+    if (!file) throw new Error('audio introuvable');
+    const buf = await fs.readFile(path.join(dir, file));
+    if (buf.length > 24 * 1024 * 1024) throw new Error('fichier audio trop gros');
+
+    const form = new FormData();
+    form.append('file', new Blob([buf], { type: 'audio/mpeg' }), 'audio.mp3');
+    form.append('model', getSetting('stt_model', '') || DEFAULT_STT_MODEL);
+    form.append('response_format', 'text');
+
+    const res = await fetch(`${sttBase()}/audio/transcriptions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}` },
+      body: form,
+      signal: AbortSignal.timeout(180000),
+    });
+    if (!res.ok) throw new Error(`API transcription ${res.status} : ${(await res.text()).slice(0, 150)}`);
+    return (await res.text()).trim();
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/* ---------- Collecte de tout le texte disponible ---------- */
+
+async function collect(url) {
+  let info = null;
+  try {
+    info = await fetchOembed(url);
+  } catch {}
+  const meta = await fetchMeta(url);
+  const yt = await ytInfo(url);
+  const ytOk = yt && !yt._missing;
+
+  const caption = info?.title || (ytOk && yt.title) || meta?.title || '';
+  const author = info?.author_name || (ytOk && (yt.uploader || yt.channel)) || '';
+  const description = (ytOk && yt.description) || meta?.description || '';
+  const thumb = info?.thumbnail_url || (ytOk && yt.thumbnail) || meta?.thumbnail_url || null;
+
+  const used = [];
+  const notes = [];
+  if (caption || description) used.push('légende');
+
+  let transcript = '';
+  if (ytOk) {
+    try {
+      transcript = await fetchSubtitles(yt);
+      if (transcript) used.push('sous-titres');
+    } catch {}
+  } else if (yt?._missing) {
+    notes.push('yt-dlp non installé');
+  }
+
+  if (!transcript && transcribeEnabled() && !yt?._missing) {
+    if (!sttKey()) notes.push('pas de clé de transcription');
+    else if (ytOk && yt.duration && yt.duration > maxSeconds()) notes.push('vidéo trop longue pour la transcription');
+    else {
+      try {
+        transcript = await transcribeAudio(url);
+        if (transcript) used.push('audio');
+      } catch (e) {
+        notes.push(`transcription impossible (${e.message})`);
+      }
+    }
+  }
+
+  const legend = [caption, description].filter((t, i, a) => t && a.indexOf(t) === i).join('\n\n');
+  return { caption, author, description, legend, thumb, transcript, used, notes };
+}
+
+function buildPrompt(c) {
+  const parts = [`Auteur : ${c.author || 'inconnu'}`];
+  if (c.legend) parts.push(`Légende / description :\n${c.legend.slice(0, 6000)}`);
+  if (c.transcript) parts.push(`Transcription de ce qui est dit dans la vidéo :\n${c.transcript.slice(0, 15000)}`);
+  return parts.join('\n\n');
+}
+
+/* ---------- IA ---------- */
+
+const PROMPT = `Tu extrais une recette de cuisine à partir d'une vidéo de réseau social (TikTok, YouTube...).
+Tu reçois la légende/description et, si disponible, la transcription de ce qui est dit dans la vidéo
+(la transcription peut contenir des fautes de reconnaissance vocale : corrige-les avec bon sens).
+Combine les deux sources : les quantités et étapes sont souvent dites à l'oral.
 Réponds UNIQUEMENT par un objet JSON valide, sans texte autour, de la forme :
 {
   "is_recipe": true,
@@ -74,28 +268,27 @@ Réponds UNIQUEMENT par un objet JSON valide, sans texte autour, de la forme :
   "ingredients": [{"qty": 200, "unit": "g", "name": "farine"}],
   "steps": [{"text": "...", "timer_seconds": 600}]
 }
-Règles : n'invente RIEN. Si le texte ne contient pas assez d'informations pour une vraie recette (ingrédients ET étapes ou au moins les ingrédients), renvoie {"is_recipe": false}.
-qty est un nombre ou null, unit une chaîne courte ("g", "ml", "c. à soupe", "" ...). timer_seconds uniquement si une durée explicite figure dans l'étape, sinon null. Écris en français.`;
+Règles : n'invente RIEN qui ne figure pas dans les sources. Si elles ne contiennent pas assez d'informations pour une vraie recette (au moins les ingrédients), renvoie {"is_recipe": false}.
+qty est un nombre ou null, unit une chaîne courte ("g", "ml", "c. à soupe", "" ...). timer_seconds uniquement si une durée explicite figure dans l'étape, sinon null. Écris en français, même si la vidéo est dans une autre langue.`;
 
 async function structureWithAI(text) {
-  const key = getSetting('ai_key', '') || process.env.AI_API_KEY || '';
+  const key = aiKey();
   if (!key) throw new Error('Clé API IA manquante (à saisir dans Import → Réglages IA)');
-  const base = (getSetting('ai_base_url', '') || DEFAULT_BASE).replace(/\/+$/, '');
   const model = getSetting('ai_model', '') || DEFAULT_MODEL;
 
-  const res = await fetch(`${base}/chat/completions`, {
+  const res = await fetch(`${aiBase()}/chat/completions`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model,
       temperature: 0,
-      max_tokens: 2000,
+      max_tokens: 3000,
       messages: [
         { role: 'system', content: PROMPT },
         { role: 'user', content: text },
       ],
     }),
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.timeout(90000),
   });
   if (!res.ok) {
     const t = await res.text();
@@ -106,6 +299,10 @@ async function structureWithAI(text) {
   const m = out.match(/\{[\s\S]*\}/);
   if (!m) throw new Error('Réponse IA illisible');
   return JSON.parse(m[0]);
+}
+
+function isValidRecipe(r) {
+  return r?.is_recipe && Array.isArray(r.ingredients) && r.ingredients.length > 0;
 }
 
 function sourceNameFor(url, author) {
@@ -152,142 +349,110 @@ function applyStructured(id, r, url) {
   tx();
 }
 
-// Enregistre le lien (titre, légende, miniature). Si une clé IA est configurée,
-// tente ensuite de créer automatiquement les ingrédients et les étapes.
-export async function saveSocialLink(url) {
-  const exists = db.prepare('SELECT id FROM recipes WHERE source_url = ?').get(url);
-  if (exists) return { ok: false, reason: 'Déjà enregistrée', id: exists.id };
-
-  let info = null;
-  try {
-    info = await fetchOembed(url);
-  } catch {}
-  const meta = await fetchMeta(url);
-
-  const caption = info?.title || meta?.title || '';
-  const author = info?.author_name || '';
-  const description = meta?.description || '';
-  const thumb = info?.thumbnail_url || meta?.thumbnail_url || null;
-
-  let image = null;
-  try {
-    image = await downloadImage(thumb);
-  } catch {}
-
-  const sourceName = sourceNameFor(url, author);
+function insertBase(url, c, image) {
+  const sourceName = sourceNameFor(url, c.author);
   const baseName = sourceName.split(' · ')[0];
-  const title = (caption.split('\n')[0] || `Vidéo ${baseName}`).slice(0, 120);
-  const fullText = [caption, description].filter((t, i, a) => t && a.indexOf(t) === i).join('\n\n');
-
+  const title = (c.caption.split('\n')[0] || `Vidéo ${baseName}`).slice(0, 120);
   const ins = db
     .prepare(
       `INSERT INTO recipes (title, description, image, source_url, source_name, category, diet, difficulty,
        prep_minutes, cook_minutes, servings, tags, video_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
     )
-    .run(title, fullText.slice(0, 2000), image, url, sourceName, '', '', 'moyen', 0, 0, 4, 'vidéo', url);
-  const id = ins.lastInsertRowid;
+    .run(title, c.legend.slice(0, 2000), image, url, sourceName, '', '', 'moyen', 0, 0, 4, 'vidéo', url);
+  return { id: ins.lastInsertRowid, title };
+}
 
-  // Étape automatique : ingrédients et étapes via l'IA (sans bloquer l'enregistrement du lien)
-  let auto = false;
-  let note = '';
-  const hasKey = !!(getSetting('ai_key', '') || process.env.AI_API_KEY);
-  if (!hasKey) {
-    note = 'Clé IA non configurée : ingrédients à saisir à la main';
-  } else if (fullText.length < 30) {
-    note = 'Légende trop courte : ingrédients à saisir à la main';
-  } else {
-    try {
-      const r = await structureWithAI(`Auteur : ${author}\n\nTexte de la publication :\n${fullText}`);
-      if (r?.is_recipe && Array.isArray(r.ingredients) && r.ingredients.length > 0) {
-        applyStructured(id, r, url);
-        auto = true;
-      } else {
-        note = "La légende ne contient pas de recette : ingrédients à saisir à la main";
-      }
-    } catch (e) {
-      note = `IA indisponible (${e.message}) : ingrédients à saisir à la main`;
-    }
+function makeNote(c, extra) {
+  const lus = c.used.length ? `Sources lues : ${c.used.join(', ')}` : 'Aucune source lue';
+  return [lus, ...c.notes, extra].filter(Boolean).join(' · ');
+}
+
+// Lance l'IA sur une recette déjà enregistrée
+async function analyse(id, url, c) {
+  const text = buildPrompt(c);
+  if (!aiKey()) return { auto: false, note: makeNote(c, 'Clé IA non configurée : ingrédients à saisir à la main') };
+  if ((c.legend + c.transcript).trim().length < 30) {
+    return { auto: false, note: makeNote(c, 'Pas assez de texte : ingrédients à saisir à la main') };
   }
+  try {
+    const r = await structureWithAI(text);
+    if (isValidRecipe(r)) {
+      applyStructured(id, r, url);
+      return { auto: true, note: makeNote(c) };
+    }
+    return { auto: false, note: makeNote(c, 'Aucune recette trouvée : ingrédients à saisir à la main') };
+  } catch (e) {
+    return { auto: false, note: makeNote(c, `IA indisponible (${e.message})`) };
+  }
+}
 
+/* ---------- Fonctions exportées ---------- */
+
+// Enregistre le lien puis tente de créer automatiquement la recette
+// (légende + sous-titres ou transcription audio)
+export async function saveSocialLink(url) {
+  const exists = db.prepare('SELECT id FROM recipes WHERE source_url = ?').get(url);
+  if (exists) return { ok: false, reason: 'Déjà enregistrée', id: exists.id };
+
+  const c = await collect(url);
+  let image = null;
+  try {
+    image = await downloadImage(c.thumb);
+  } catch {}
+
+  const { id, title } = insertBase(url, c, image);
+  const { auto, note } = await analyse(id, url, c);
   const finalTitle = db.prepare('SELECT title FROM recipes WHERE id = ?').get(id)?.title || title;
   return { ok: true, id, title: finalTitle, auto, note };
 }
 
+// Relance l'analyse IA sur une recette TikTok / YouTube existante
+export async function reanalyzeSocial(id) {
+  const rec = db.prepare('SELECT id, source_url, video_url, image FROM recipes WHERE id = ?').get(id);
+  if (!rec) return { ok: false, reason: 'Recette introuvable' };
+  const url = rec.video_url || rec.source_url;
+  if (!url || !isSocialUrl(url)) return { ok: false, reason: "Cette recette ne vient pas d'une vidéo" };
+  if (!aiKey()) return { ok: false, reason: 'Clé IA non configurée' };
+
+  const c = await collect(url);
+  if (!rec.image && c.thumb) {
+    try {
+      const image = await downloadImage(c.thumb);
+      if (image) db.prepare('UPDATE recipes SET image = ? WHERE id = ?').run(image, id);
+    } catch {}
+  }
+  const { auto, note } = await analyse(id, url, c);
+  if (!auto) return { ok: false, reason: note };
+  const title = db.prepare('SELECT title FROM recipes WHERE id = ?').get(id)?.title;
+  return { ok: true, id, title, auto, note };
+}
+
+// Import strict (utilisé par l'import d'URL) : ne crée la recette que si l'IA en trouve une
 export async function importSocial(url) {
   const exists = db.prepare('SELECT id FROM recipes WHERE source_url = ?').get(url);
   if (exists) return { ok: false, reason: 'Déjà importée', id: exists.id };
 
-  let info = null;
-  try {
-    info = await fetchOembed(url);
-  } catch {}
-  const meta = await fetchMeta(url);
-
-  const title = info?.title || meta?.title || '';
-  const author = info?.author_name || '';
-  const description = meta?.description || '';
-  // La légende TikTok est dans oEmbed.title ; og:description la complète parfois
-  const text = [title, description].filter(Boolean).join('\n\n').trim();
-  if (text.length < 30) {
-    return { ok: false, reason: 'Aucune légende exploitable (vidéo privée ou sans texte)' };
+  const c = await collect(url);
+  if ((c.legend + c.transcript).trim().length < 30) {
+    return { ok: false, reason: makeNote(c, 'Aucun texte exploitable (vidéo privée ou sans texte)') };
   }
 
   let r;
   try {
-    r = await structureWithAI(`Auteur : ${author}\n\nTexte de la publication :\n${text}`);
+    r = await structureWithAI(buildPrompt(c));
   } catch (e) {
     return { ok: false, reason: e.message };
   }
-  if (!r?.is_recipe || !Array.isArray(r.ingredients) || r.ingredients.length === 0) {
-    return { ok: false, reason: 'La légende ne contient pas de recette complète (ingrédients manquants)' };
+  if (!isValidRecipe(r)) {
+    return { ok: false, reason: makeNote(c, 'Pas de recette complète trouvée (ingrédients manquants)') };
   }
 
-  const thumb = info?.thumbnail_url || meta?.thumbnail_url || null;
   let image = null;
   try {
-    image = await downloadImage(thumb);
+    image = await downloadImage(c.thumb);
   } catch {}
 
-  const sourceName = sourceNameFor(url, author);
-  const steps = Array.isArray(r.steps) && r.steps.length
-    ? r.steps
-    : [{ text: `Voir la vidéo d'origine : ${url}`, timer_seconds: null }];
-
-  const tx = db.transaction(() => {
-    const ins = db
-      .prepare(
-        `INSERT INTO recipes (title, description, image, source_url, source_name, category, diet, difficulty,
-         prep_minutes, cook_minutes, servings, tags, video_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
-      )
-      .run(
-        String(r.title || title || 'Recette ' + sourceName).slice(0, 200),
-        String(r.description || '').slice(0, 500),
-        image,
-        url,
-        sourceName,
-        r.category || '',
-        r.diet || '',
-        ['facile', 'moyen', 'difficile'].includes(r.difficulty) ? r.difficulty : 'moyen',
-        Number(r.prep_minutes) || 0,
-        Number(r.cook_minutes) || 0,
-        Number(r.servings) || 4,
-        String(r.tags || ''),
-        url
-      );
-    const id = ins.lastInsertRowid;
-    const insIng = db.prepare('INSERT INTO ingredients (recipe_id, position, qty, unit, name, aisle) VALUES (?,?,?,?,?,?)');
-    r.ingredients.forEach((i, n) => {
-      if (!i?.name) return;
-      const qty = i.qty === '' || i.qty == null || isNaN(Number(i.qty)) ? null : Number(i.qty);
-      insIng.run(id, n, qty, i.unit || '', String(i.name), guessAisle(String(i.name)));
-    });
-    const insStep = db.prepare('INSERT INTO steps (recipe_id, position, text, timer_seconds) VALUES (?,?,?,?)');
-    steps.forEach((s, n) => {
-      if (!s?.text) return;
-      insStep.run(id, n, String(s.text), s.timer_seconds ? Number(s.timer_seconds) : null);
-    });
-    return id;
-  });
-
-  return { ok: true, id: tx(), title: r.title || title };
+  const { id } = insertBase(url, c, image);
+  applyStructured(id, r, url);
+  return { ok: true, id, title: r.title || c.caption, note: makeNote(c) };
 }
