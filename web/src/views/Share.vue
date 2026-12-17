@@ -40,21 +40,39 @@ async function importLink() {
   state.value = 'loading';
   message.value = 'Import en cours… cela peut prendre une minute (vidéo, transcription, IA).';
   try {
-    const res = await api.post('/api/admin/save-link', { url: sharedUrl.value });
-    const data = res?.data ?? res;
+    // 1) Essai avec l'IA : la recette est créée automatiquement
+    let data = null;
+    try {
+      const res = await api.post('/api/admin/import-url', { url: sharedUrl.value });
+      data = res?.data ?? res;
+    } catch (e) {
+      if (isAuthError(e)) throw e;
+      data = null;
+    }
+
     if (data?.ok) {
       recipeId.value = data.id;
       state.value = 'ok';
-      message.value = data.auto
-        ? `Recette « ${data.title} » créée.`
-        : `Lien enregistré : « ${data.title} ». Les ingrédients sont à compléter à la main.`;
+      message.value = `Recette « ${data.title} » créée.`;
       detail.value = data.note || '';
-      // Retour automatique à la page des recettes
       setTimeout(goToList, 1500);
+      return;
+    }
+
+    // 2) Repli : on garde seulement le lien (ingrédients à saisir à la main)
+    message.value = 'Recette non détectée, enregistrement du lien…';
+    const res2 = await api.post('/api/admin/save-link', { url: sharedUrl.value });
+    const d2 = res2?.data ?? res2;
+    if (d2?.ok) {
+      recipeId.value = d2.id;
+      state.value = 'ok';
+      message.value = `Lien enregistré : « ${d2.title} ». Les ingrédients sont à compléter à la main.`;
+      detail.value = d2.note || '';
+      setTimeout(goToList, 2500);
     } else {
       state.value = 'error';
-      message.value = data?.reason || 'Import impossible.';
-      if (data?.id) recipeId.value = data.id;
+      message.value = d2?.reason || data?.reason || 'Import impossible.';
+      if (d2?.id) recipeId.value = d2.id;
     }
   } catch (e) {
     if (isAuthError(e)) {
