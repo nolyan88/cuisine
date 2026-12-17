@@ -333,6 +333,10 @@ function resetChecks() {
 
 async function addMissing() {
   const missing = r.value.ingredients.filter((i) => !have.value[i.id])
+  if (!missing.length) {
+    msg.value = 'Tout est déjà coché, rien à ajouter.'
+    return
+  }
   try {
     await api('/api/shopping', {
       method: 'POST',
@@ -342,8 +346,8 @@ async function addMissing() {
       }),
     })
     msg.value = `${missing.length} ingrédient(s) ajouté(s).`
-  } catch {
-    msg.value = "Erreur lors de l'ajout."
+  } catch (e) {
+    msg.value = "Erreur lors de l'ajout : " + (e && e.message ? e.message.slice(0, 200) : 'inconnue')
   }
 }
 
