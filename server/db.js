@@ -4,6 +4,7 @@ import path from 'node:path';
 
 const DATA_DIR = process.env.DATA_DIR || '/data';
 fs.mkdirSync(path.join(DATA_DIR, 'images'), { recursive: true });
+fs.mkdirSync(path.join(DATA_DIR, 'videos'), { recursive: true });
 
 export const db = new Database(path.join(DATA_DIR, 'cuisine.db'));
 db.pragma('journal_mode = WAL');
@@ -119,6 +120,7 @@ function addColumnIfMissing(table, column, definition) {
   }
 }
 addColumnIfMissing('recipes', 'video_url', 'TEXT');
+addColumnIfMissing('recipes', 'video_file', 'TEXT');
 
 export function getSetting(key, fallback = null) {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
