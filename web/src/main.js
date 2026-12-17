@@ -8,6 +8,7 @@ import RecipeDetail from './views/RecipeDetail.vue';
 import Shopping from './views/Shopping.vue';
 import Admin from './views/Admin.vue';
 import Settings from './views/Settings.vue';
+import Share from './views/Share.vue';
 import { loadTheme } from './theme.js';
 
 const router = createRouter({
@@ -18,6 +19,7 @@ const router = createRouter({
     { path: '/courses', component: Shopping },
     { path: '/admin', component: Admin },
     { path: '/parametres', component: Settings },
+    { path: '/partage', component: Share },
     { path: '/login', component: Login },
   ],
 });
