@@ -103,7 +103,7 @@ await app.register(adminRoutes);
 await app.register(shoppingRoutes);
 startScheduler(app.log);
 
-// --- Images locales et front ---
+// --- Images locales ---
 await app.register(fastifyStatic, {
   root: path.join(DATA_DIR, 'images'),
   prefix: '/images/',
@@ -111,6 +111,16 @@ await app.register(fastifyStatic, {
   decorateReply: false,
 });
 
+// --- Vidéos locales (téléchargées à l'import) ---
+fs.mkdirSync(path.join(DATA_DIR, 'videos'), { recursive: true });
+await app.register(fastifyStatic, {
+  root: path.join(DATA_DIR, 'videos'),
+  prefix: '/videos/',
+  maxAge: '30d',
+  decorateReply: false,
+});
+
+// --- Front ---
 const webDir = path.join(__dirname, '..', 'web-dist');
 if (fs.existsSync(webDir)) {
   await app.register(fastifyStatic, { root: webDir, prefix: '/', wildcard: false });
