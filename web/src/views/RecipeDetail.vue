@@ -101,10 +101,10 @@
       </section>
 
       <div v-else class="grid gap-6 md:grid-cols-3">
-        <!-- Cadre ingrédients -->
-        <section class="k-section k-section-ing r-frame md:col-span-1">
+        <!-- Cadre ingrédients (orange) -->
+        <section class="r-frame r-orange md:col-span-1">
           <div class="mb-1 flex items-center justify-between gap-2">
-            <h2 class="k-section-title" style="border: 0; margin: 0; padding: 0">Ingrédients ({{ r.servings }} pers.)</h2>
+            <h2 class="r-title">Ingrédients ({{ r.servings }} pers.)</h2>
             <button v-if="r.ingredients.length" type="button" class="k-btn k-btn-reset k-btn-sm" @click="resetChecks">
               ↺ Réinitialiser
             </button>
@@ -135,10 +135,10 @@
           </p>
         </section>
 
-        <!-- Cadre préparation -->
-        <section class="k-section k-section-prep r-frame md:col-span-2">
+        <!-- Cadre préparation (bleu) -->
+        <section class="r-frame r-blue md:col-span-2">
           <div class="mb-1 flex items-center justify-between gap-2">
-            <h2 class="k-section-title" style="border: 0; margin: 0; padding: 0">Préparation</h2>
+            <h2 class="r-title">Préparation</h2>
             <button v-if="r.steps.length" type="button" class="k-btn k-btn-reset k-btn-sm" @click="resetSteps">
               ↺ Réinitialiser
             </button>
@@ -376,16 +376,29 @@ watch(id, load)
 </script>
 
 <style scoped>
+/* Couleurs des cadres */
+.r-orange { --c: #ea580c; --bg: #fff7ed; --bd: #fdba74; }
+.r-blue   { --c: #2563eb; --bg: #eff6ff; --bd: #93c5fd; }
+
 /* Cadres */
 .r-frame {
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 2px solid var(--bd);
+  border-top: 6px solid var(--c);
   border-radius: 1rem;
   padding: 1.25rem;
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--bg);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
 }
+.r-title {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--c);
+}
 
-/* Ligne d'ingrédient = bouton */
+/* Ligne d'ingrédient / d'étape = bouton */
 .r-line,
 .r-step {
   display: flex;
@@ -394,7 +407,7 @@ watch(id, load)
   gap: 0.75rem;
   padding: 0.6rem 0.75rem;
   text-align: left;
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--bd);
   border-radius: 0.75rem;
   background: #fff;
   cursor: pointer;
@@ -402,7 +415,7 @@ watch(id, load)
 }
 .r-line:hover,
 .r-step:hover {
-  border-color: rgba(0, 0, 0, 0.3);
+  border-color: var(--c);
 }
 .r-line:active,
 .r-step:active {
@@ -420,26 +433,26 @@ watch(id, load)
   flex: none;
   align-items: center;
   justify-content: center;
-  border: 2px solid #9ca3af;
+  border: 2px solid var(--c);
   border-radius: 0.4rem;
   font-weight: 700;
   color: #fff;
   background: #fff;
 }
 .r-line-done {
-  background: #ecfdf5;
-  border-color: #34d399;
+  background: var(--bg);
+  border-color: var(--c);
 }
 .r-line-done .r-check {
-  background: #10b981;
-  border-color: #10b981;
+  background: var(--c);
+  border-color: var(--c);
 }
 .r-line-done .r-text {
   text-decoration: line-through;
   opacity: 0.6;
 }
 
-/* Étape = bouton */
+/* Numéro d'étape */
 .r-step-num {
   display: inline-flex;
   height: 1.7rem;
@@ -448,17 +461,18 @@ watch(id, load)
   align-items: center;
   justify-content: center;
   border-radius: 9999px;
-  background: #f3f4f6;
+  background: #fff;
   font-weight: 700;
-  border: 2px solid #d1d5db;
+  border: 2px solid var(--c);
+  color: var(--c);
 }
 .r-step-done {
-  background: #ecfdf5;
-  border-color: #34d399;
+  background: var(--bg);
+  border-color: var(--c);
 }
 .r-step-done .r-step-num {
-  background: #10b981;
-  border-color: #10b981;
+  background: var(--c);
+  border-color: var(--c);
   color: #fff;
 }
 .r-step-done .r-text {
