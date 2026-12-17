@@ -1,4 +1,4 @@
-const CACHE = 'cuisine-v1';
+const CACHE = 'cuisine-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
@@ -27,7 +27,20 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Interface : cache d'abord, mise à jour en arrière-plan
+  // Navigation (pages) : réseau d'abord, puis page d'accueil en cache
+  if (req.mode === 'navigate') {
+    e.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/', copy)); }
+          return res;
+        })
+        .catch(() => caches.match('/'))
+    );
+    return;
+  }
+
+  // Fichiers de l'interface : cache d'abord, mise à jour en arrière-plan
   e.respondWith(
     caches.match(req).then((hit) => {
       const net = fetch(req)
@@ -35,7 +48,7 @@ self.addEventListener('fetch', (e) => {
           if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
           return res;
         })
-        .catch(() => hit || caches.match('/index.html'));
+        .catch(() => hit);
       return hit || net;
     })
   );
