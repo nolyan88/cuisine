@@ -167,7 +167,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 
 const route = useRoute()
@@ -207,7 +207,9 @@ async function api(url, opts = {}) {
 }
 
 /* ---------- Vidéo ---------- */
-const localVideo = computed(() => (r.value && r.value.video_file ? r.value.video_file : ''))
+const localVideo = computed(() =>
+  r.value && r.value.video_file ? `/videos/${r.value.video_file}` : ''
+)
 const tiktokId = computed(() => {
   const m = (r.value?.video_url || '').match(/video\/(\d+)/)
   return m ? m[1] : ''
@@ -234,8 +236,12 @@ const videoKind = computed(() => {
 
 function loadTiktokScript() {
   if (videoKind.value !== 'tiktok') return
-  if (document.querySelector('script[src*="tiktok.com/embed.js"]')) return
+  if (document.getElementById('tiktok-embed-js')) {
+    window.tiktokEmbed?.lib?.render?.()
+    return
+  }
   const s = document.createElement('script')
+  s.id = 'tiktok-embed-js'
   s.src = 'https://www.tiktok.com/embed.js'
   s.async = true
   s.onerror = () => (tiktokFailed.value = true)
@@ -251,7 +257,8 @@ async function load() {
     r.value.steps ||= []
     have.value = JSON.parse(localStorage.getItem(haveKey.value) || '{}')
     stepDone.value = JSON.parse(localStorage.getItem(stepsKey.value) || '{}')
-    setTimeout(loadTiktokScript, 0)
+    await nextTick()
+    loadTiktokScript()
   } catch (e) {
     error.value = 'Impossible de charger la recette.'
   }
