@@ -100,16 +100,16 @@ async function doSaveLink() {
     <aside v-if="session.user" class="k-header app-side">
       <RouterLink to="/" class="app-logo text-xl font-extrabold k-grad-text">🍳 Cuisine</RouterLink>
 
+      <div class="app-user">
+        <span class="app-username text-sm font-medium">{{ session.user.username }}</span>
+        <button class="k-btn k-soft" @click="out">Déconnexion</button>
+      </div>
+
       <nav class="app-nav">
         <RouterLink to="/courses" class="k-btn k-btn-courses" :style="btnStyle('courses')">🛒 Courses</RouterLink>
         <button type="button" class="k-btn k-btn-import" :style="btnStyle('import')" @click="openImport">⬇️ Import</button>
         <RouterLink to="/parametres" class="k-btn k-btn-params" :style="btnStyle('params')">🎨 Paramètres</RouterLink>
       </nav>
-
-      <div class="app-user">
-        <span class="px-1 text-sm font-medium">{{ session.user.username }}</span>
-        <button class="k-btn k-soft" @click="out">Déconnexion</button>
-      </div>
     </aside>
 
     <main class="app-main">
@@ -153,7 +153,7 @@ async function doSaveLink() {
 </template>
 
 <style scoped>
-/* Mobile : barre horizontale en haut */
+/* ===== Mobile : barre en haut, 2 lignes bien alignées ===== */
 .app-shell {
   display: block;
 }
@@ -161,31 +161,59 @@ async function doSaveLink() {
   position: sticky;
   top: 0;
   z-index: 20;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem;
+  gap: 0.6rem 0.75rem;
+  padding: 0.7rem 0.9rem;
 }
-.app-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  flex: 1;
+/* Ligne 1 : logo à gauche, utilisateur + déconnexion à droite */
+.app-logo {
+  grid-column: 1;
+  grid-row: 1;
+  white-space: nowrap;
 }
 .app-user {
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
   align-items: center;
   gap: 0.5rem;
+}
+.app-username {
+  max-width: 6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Ligne 2 : 3 boutons de largeur égale */
+.app-nav {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+.app-nav :deep(.k-btn),
+.app-user :deep(.k-btn) {
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+}
+.app-nav :deep(.k-btn) {
+  width: 100%;
+  padding-left: 0.4rem;
+  padding-right: 0.4rem;
+  font-size: 0.85rem;
 }
 .app-main {
   margin: 0 auto;
   max-width: 72rem;
-  padding: 1.5rem 1rem;
+  padding: 1rem;
 }
 
-/* Ordinateur : barre latérale à gauche */
-@media (min-width: 768px) {
+/* ===== Bureau : barre latérale à gauche ===== */
+@media (min-width: 900px) {
   .app-shell {
     display: flex;
     min-height: 100vh;
@@ -196,9 +224,9 @@ async function doSaveLink() {
     height: 100vh;
     width: 13rem;
     flex: none;
+    display: flex;
     flex-direction: column;
     align-items: stretch;
-    flex-wrap: nowrap;
     gap: 1rem;
     padding: 1.25rem 0.9rem;
     overflow-y: auto;
@@ -207,17 +235,26 @@ async function doSaveLink() {
     padding: 0 0.25rem;
   }
   .app-nav {
+    order: 2;
     flex: 1;
+    display: flex;
     flex-direction: column;
-    flex-wrap: nowrap;
+    gap: 0.5rem;
   }
   .app-nav :deep(.k-btn) {
     width: 100%;
     justify-content: flex-start;
+    padding-left: 0.9rem;
+    padding-right: 0.9rem;
+    font-size: inherit;
   }
   .app-user {
+    order: 3;
     flex-direction: column;
     align-items: stretch;
+  }
+  .app-username {
+    max-width: none;
   }
   .app-user :deep(.k-btn) {
     width: 100%;
