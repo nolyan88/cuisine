@@ -11,6 +11,7 @@ import {
   setButtonColor,
   resetTheme,
 } from '../theme.js';
+import Admin from './Admin.vue';
 
 const tabs = [
   { id: 'themes', label: '✨ Thèmes' },
@@ -18,6 +19,7 @@ const tabs = [
   { id: 'fond', label: '🌅 Fond' },
   { id: 'style', label: '🧩 Style' },
   { id: 'affichage', label: '🖥️ Affichage' },
+  { id: 'admin', label: '⚙️ Admin' },
 ];
 const tab = ref('themes');
 
@@ -48,9 +50,9 @@ function confirmReset() {
   <div class="space-y-5">
     <!-- En-tête -->
     <div class="flex flex-wrap items-center gap-3">
-      <h1 class="text-2xl font-extrabold k-grad-text">🎨 Paramètres d'apparence</h1>
+      <h1 class="text-2xl font-extrabold k-grad-text">🎨 Paramètres</h1>
       <div class="flex-1"></div>
-      <button class="k-btn k-soft" @click="confirmReset">↺ Réinitialiser</button>
+      <button v-if="tab !== 'admin'" class="k-btn k-soft" @click="confirmReset">↺ Réinitialiser</button>
     </div>
 
     <!-- Onglets -->
@@ -248,6 +250,11 @@ function confirmReset() {
         <h2 class="font-semibold">Taille du texte : {{ theme.fontSize }} px</h2>
         <input v-model.number="theme.fontSize" type="range" min="12" max="22" step="1" class="w-64" />
       </div>
+    </section>
+
+    <!-- ===== Admin ===== -->
+    <section v-if="tab === 'admin'">
+      <Admin />
     </section>
   </div>
 </template>
