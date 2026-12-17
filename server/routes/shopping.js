@@ -20,6 +20,70 @@ db.exec(`
 
 const norm = (s) => String(s || '').trim().toLowerCase();
 
+// Retire les accents pour comparer les mots-clés
+const plain = (s) =>
+  norm(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+// Rayons : le premier qui contient un mot-clé gagne
+const AISLES = [
+  ['Fruits & légumes', [
+    'tomate', 'oignon', 'ail', 'echalote', 'carotte', 'pomme de terre', 'patate', 'courgette',
+    'aubergine', 'poivron', 'salade', 'laitue', 'epinard', 'champignon', 'concombre', 'poireau',
+    'chou', 'brocoli', 'haricot vert', 'petit pois', 'celeri', 'radis', 'navet', 'betterave',
+    'avocat', 'citron', 'orange', 'pomme', 'poire', 'banane', 'fraise', 'framboise', 'cerise',
+    'peche', 'abricot', 'raisin', 'mangue', 'ananas', 'kiwi', 'melon', 'pasteque', 'gingembre',
+    'persil', 'basilic', 'coriandre', 'menthe', 'ciboulette', 'thym', 'romarin', 'aneth',
+    'legume', 'fruit', 'herbe',
+  ]],
+  ['Boucherie & poissons', [
+    'poulet', 'boeuf', 'veau', 'porc', 'agneau', 'dinde', 'canard', 'steak', 'viande', 'hache',
+    'lardon', 'jambon', 'saucisse', 'saucisson', 'chorizo', 'bacon', 'poitrine', 'cotelette',
+    'escalope', 'filet', 'saumon', 'thon', 'cabillaud', 'poisson', 'crevette', 'moule',
+    'calamar', 'sardine', 'merlu', 'colin', 'lotte',
+  ]],
+  ['Crèmerie', [
+    'lait', 'creme', 'beurre', 'yaourt', 'yogourt', 'fromage', 'emmental', 'gruyere', 'parmesan',
+    'mozzarella', 'chevre', 'comte', 'raclette', 'camembert', 'feta', 'ricotta', 'mascarpone',
+    'oeuf', 'faisselle', 'skyr',
+  ]],
+  ['Boulangerie', [
+    'pain', 'baguette', 'brioche', 'croissant', 'tortilla', 'wrap', 'pita', 'burger bun',
+    'pate feuilletee', 'pate brisee', 'pate sablee', 'pate a pizza',
+  ]],
+  ['Épicerie salée', [
+    'pate', 'spaghetti', 'tagliatelle', 'penne', 'macaroni', 'riz', 'semoule', 'ble', 'quinoa',
+    'lentille', 'pois chiche', 'haricot rouge', 'haricot blanc', 'conserve', 'coulis',
+    'concentre', 'bouillon', 'fond de', 'huile', 'vinaigre', 'moutarde', 'ketchup', 'mayonnaise',
+    'sauce', 'sel', 'poivre', 'epice', 'paprika', 'cumin', 'curcuma', 'curry', 'cannelle',
+    'muscade', 'piment', 'origan', 'herbes de provence', 'laurier', 'cornichon', 'olive',
+    'capre', 'soja', 'nouille', 'chapelure', 'noix de coco', 'lait de coco',
+  ]],
+  ['Épicerie sucrée', [
+    'farine', 'sucre', 'cassonade', 'miel', 'sirop', 'chocolat', 'cacao', 'levure', 'vanille',
+    'amande', 'noisette', 'noix', 'pistache', 'cacahuete', 'confiture', 'nutella', 'biscuit',
+    'speculoos', 'maizena', 'fecule', 'gelatine', 'pepite', 'cereale', 'flocon', 'avoine',
+  ]],
+  ['Boissons', [
+    'eau', 'jus', 'soda', 'biere', 'vin', 'cafe', 'the ', 'infusion', 'limonade', 'rhum',
+    'whisky', 'cidre', 'champagne', 'sirop de',
+  ]],
+  ['Surgelés', ['surgele', 'glace', 'sorbet', 'congele']],
+  ['Hygiène & maison', [
+    'papier', 'essuie', 'sac ', 'film', 'aluminium', 'lessive', 'liquide vaisselle', 'savon',
+    'eponge', 'shampoing', 'dentifrice',
+  ]],
+];
+
+function guessAisle(name) {
+  const n = ' ' + plain(name) + ' ';
+  for (const [aisle, words] of AISLES) {
+    for (const w of words) {
+      if (n.includes(w)) return aisle;
+    }
+  }
+  return 'Divers';
+}
+
 export default async function shoppingRoutes(app) {
   const pre = { preHandler: app.requireUser };
 
@@ -46,7 +110,7 @@ export default async function shoppingRoutes(app) {
   );
 
   // Ajoute les ingrédients manquants et fusionne les doublons (même nom + même unité)
-  app.post('/api/shopping/add', pre, async (req) => {
+  const addHandler = async (req) => {
     const items = req.body?.items || [];
     const find = db.prepare(
       'SELECT id, qty FROM shopping_list WHERE user_id = ? AND lower(name) = ? AND unit = ? AND checked = 0'
@@ -60,17 +124,23 @@ export default async function shoppingRoutes(app) {
       const name = norm(i.name);
       if (!name) continue;
       const unit = i.unit || '';
-      const qty = i.qty == null ? null : Number(i.qty);
+      let qty = null;
+      if (i.qty != null && i.qty !== '') {
+        const n = Number(String(i.qty).replace(',', '.'));
+        qty = Number.isFinite(n) ? n : null;
+      }
       const row = find.get(req.user.id, name, unit);
       if (row) {
         if (row.qty != null && qty != null) upd.run(row.qty + qty, row.id);
       } else {
-        ins.run(req.user.id, name, qty, unit, i.aisle || 'Divers');
+        ins.run(req.user.id, name, qty, unit, i.aisle || guessAisle(name));
       }
       added++;
     }
     return { ok: true, added };
-  });
+  };
+  app.post('/api/shopping/add', pre, addHandler);
+  app.post('/api/shopping', pre, addHandler);
 
   app.put('/api/shopping/:id', pre, async (req) => {
     db.prepare('UPDATE shopping_list SET checked = ? WHERE id = ? AND user_id = ?').run(
