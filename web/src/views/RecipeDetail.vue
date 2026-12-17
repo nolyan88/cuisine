@@ -101,7 +101,7 @@
       </section>
 
       <div v-else class="grid gap-6 md:grid-cols-3">
-        <!-- Cadre ingrédients (orange) -->
+        <!-- Cadre ingrédients (couleur 1 du thème) -->
         <section class="r-frame r-orange md:col-span-1">
           <div class="mb-1 flex items-center justify-between gap-2">
             <h2 class="r-title">Ingrédients ({{ r.servings }} pers.)</h2>
@@ -135,7 +135,7 @@
           </p>
         </section>
 
-        <!-- Cadre préparation (bleu) -->
+        <!-- Cadre préparation (couleur 2 du thème) -->
         <section class="r-frame r-blue md:col-span-2">
           <div class="mb-1 flex items-center justify-between gap-2">
             <h2 class="r-title">Préparation</h2>
@@ -383,15 +383,15 @@ watch(id, load)
 </script>
 
 <style scoped>
-/* Couleurs des cadres */
-.r-orange { --c: #ea580c; --bg: #fff7ed; --bd: #fdba74; }
-.r-blue   { --c: #2563eb; --bg: #eff6ff; --bd: #93c5fd; }
+/* Couleurs des cadres : viennent du thème (Paramètres > Thèmes / Boutons) */
+.r-orange { --c: var(--frame1); --bg: var(--frame1-bg); --bd: var(--frame1-bd); }
+.r-blue   { --c: var(--frame2); --bg: var(--frame2-bg); --bd: var(--frame2-bd); }
 
 /* Cadres */
 .r-frame {
   border: 2px solid var(--bd);
   border-top: 6px solid var(--c);
-  border-radius: 1rem;
+  border-radius: var(--radius);
   padding: 1.25rem;
   background: var(--bg);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
@@ -414,9 +414,10 @@ watch(id, load)
   gap: 0.75rem;
   padding: 0.6rem 0.75rem;
   text-align: left;
+  color: var(--text);
   border: 1px solid var(--bd);
-  border-radius: 0.75rem;
-  background: #fff;
+  border-radius: calc(var(--radius) * 0.75);
+  background: var(--surface);
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, transform 0.05s;
 }
@@ -444,7 +445,7 @@ watch(id, load)
   border-radius: 0.4rem;
   font-weight: 700;
   color: #fff;
-  background: #fff;
+  background: var(--surface);
 }
 .r-line-done {
   background: var(--bg);
@@ -468,7 +469,7 @@ watch(id, load)
   align-items: center;
   justify-content: center;
   border-radius: 9999px;
-  background: #fff;
+  background: var(--surface);
   font-weight: 700;
   border: 2px solid var(--c);
   color: var(--c);
