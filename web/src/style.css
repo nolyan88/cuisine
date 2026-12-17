@@ -6,22 +6,67 @@
   --acc: #f97316;
   --bg1: #fff7ed;
   --bg2: #fdf2f8;
+  --bg-angle: 135deg;
   --radius: 16px;
+  --font-size: 16px;
   --text: #1c1917;
   --muted: #78716c;
+  --surface: #ffffff;
+  --line: #d6d3d1;
+  --card-bg: rgba(255, 255, 255, 0.78);
+  --card-blur: 14px;
+  --card-border: rgba(255, 255, 255, 0.7);
+
+  /* Cadres de la recette (suivent la palette des boutons) */
+  --frame1: #ea580c;
+  --frame1-bg: #fff7ed;
+  --frame1-bd: #fdba74;
+  --frame2: #2563eb;
+  --frame2-bg: #eff6ff;
+  --frame2-bd: #93c5fd;
+
+  /* Boutons de la barre */
+  --btn-courses-from: #fb923c;
+  --btn-courses-to: #f59e0b;
+  --btn-import-from: #8b5cf6;
+  --btn-import-to: #6366f1;
+  --btn-params-from: #ec4899;
+  --btn-params-to: #f43f5e;
 }
+
+body.dark {
+  --text: #f5f5f4;
+  --muted: #a8a29e;
+  --surface: #292562;
+  --line: #4c4799;
+  --card-bg: rgba(30, 27, 75, 0.75);
+  --card-border: rgba(255, 255, 255, 0.12);
+  --frame1-bg: #3a2a3f;
+  --frame2-bg: #1e2a5a;
+}
+
+html { font-size: var(--font-size); }
 
 body {
   min-height: 100vh;
   margin: 0;
   color: var(--text);
   font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  background: linear-gradient(135deg, var(--bg1), var(--bg2)) fixed;
+  background: linear-gradient(var(--bg-angle), var(--bg1), var(--bg2)) fixed;
+}
+body.bg-radial {
+  background: radial-gradient(circle at 30% 20%, var(--bg1), var(--bg2)) fixed;
 }
 
 .k-muted { color: var(--muted); }
+.k-grad-text {
+  background: linear-gradient(135deg, var(--g1), var(--g2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 
-/* Boutons */
+/* ---------- Boutons ---------- */
 .k-btn {
   display: inline-flex;
   align-items: center;
@@ -29,7 +74,7 @@ body {
   gap: 0.4rem;
   padding: 0.55rem 1rem;
   border: 0;
-  border-radius: 12px;
+  border-radius: calc(var(--radius) * 0.75);
   font-weight: 600;
   color: #fff;
   cursor: pointer;
@@ -39,25 +84,74 @@ body {
 .k-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
 .k-btn-sm { padding: 0.35rem 0.75rem; font-size: 0.85rem; }
 .k-btn-full { width: 100%; }
-.k-btn-main { background: linear-gradient(135deg, var(--g1), var(--g2)); }
+
+.k-primary,
+.k-btn-main { background: linear-gradient(135deg, var(--g1), var(--g2)); color: #fff; }
+
+/* Bouton doux : lisible sur fond clair comme sombre */
+.k-soft {
+  background: var(--surface);
+  color: var(--text);
+  border: 2px solid var(--line);
+  box-shadow: none;
+}
+.k-soft:hover { border-color: var(--acc); }
+
+.k-btn-courses { background: linear-gradient(135deg, var(--btn-courses-from), var(--btn-courses-to)); }
+.k-btn-import { background: linear-gradient(135deg, var(--btn-import-from), var(--btn-import-to)); }
+.k-btn-params { background: linear-gradient(135deg, var(--btn-params-from), var(--btn-params-to)); }
+
 .k-btn-edit { background: #3b82f6; }
 .k-btn-delete { background: #ef4444; }
 .k-btn-reset { background: #78716c; }
 .k-btn-add { background: #10b981; }
 .k-btn-done { background: #16a34a; }
 
-/* Cadres */
+/* ---------- Cartes ---------- */
+.k-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  backdrop-filter: blur(var(--card-blur));
+  -webkit-backdrop-filter: blur(var(--card-blur));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+}
+
+/* Choix (thèmes, palettes) */
+.k-choice {
+  padding: 0.5rem;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: calc(var(--radius) * 0.75);
+  cursor: pointer;
+  color: var(--text);
+  transition: border-color 0.15s, transform 0.1s;
+}
+.k-choice:hover { transform: translateY(-1px); border-color: var(--line); }
+.k-choice-on { border-color: var(--acc); }
+
+.k-color {
+  width: 2.5rem;
+  height: 2rem;
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+/* ---------- Sections de la page recette ---------- */
 .k-section {
-  background: rgba(255, 255, 255, 0.85);
-  border: 2px solid #e7e5e4;
+  background: var(--card-bg);
+  border: 2px solid var(--line);
   border-radius: var(--radius);
   padding: 1.25rem;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
 }
-.k-section-ing { border-color: #86efac; background: rgba(240, 253, 244, 0.9); }
-.k-section-prep { border-color: #fdba74; background: rgba(255, 247, 237, 0.9); }
-.k-section-edit { border-color: #93c5fd; background: rgba(239, 246, 255, 0.9); }
-.k-section-video { border-color: #f9a8d4; background: rgba(253, 242, 248, 0.9); }
+.k-section-ing { border-color: var(--frame1-bd); background: var(--frame1-bg); }
+.k-section-prep { border-color: var(--frame2-bd); background: var(--frame2-bg); }
+.k-section-edit { border-color: var(--frame2-bd); background: var(--frame2-bg); }
+.k-section-video { border-color: var(--line); }
 .k-section-title {
   font-weight: 700;
   font-size: 1.05rem;
@@ -66,32 +160,42 @@ body {
   border-bottom: 2px solid rgba(0, 0, 0, 0.08);
 }
 
-/* Lignes (ingrédients) */
+/* Lignes */
 .k-row {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
   padding: 0.45rem 0.65rem;
-  background: #fff;
-  border: 1px solid #d6d3d1;
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 10px;
   cursor: pointer;
 }
 .k-row:hover { border-color: var(--acc); }
-.k-row-done { background: #f5f5f4; color: #a8a29e; text-decoration: line-through; }
+.k-row-done { opacity: 0.6; text-decoration: line-through; }
 
-/* Champs de saisie */
-.k-input {
+/* Champs */
+.k-input,
+.input {
   padding: 0.5rem 0.7rem;
-  background: #fff;
-  border: 2px solid #d6d3d1;
+  color: var(--text);
+  background: var(--surface);
+  border: 2px solid var(--line);
   border-radius: 10px;
   outline: none;
 }
-.k-input:focus { border-color: var(--acc); }
+.k-input:focus,
+.input:focus { border-color: var(--acc); }
 
 /* Étapes */
-.k-step { display: flex; gap: 0.75rem; padding: 0.6rem 0.8rem; background: #fff; border: 1px solid #fed7aa; border-radius: 10px; }
+.k-step {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
 .k-step-num {
   flex: none;
   width: 1.7rem;
@@ -105,10 +209,12 @@ body {
   background: linear-gradient(135deg, var(--g1), var(--g2));
 }
 
-/* Compatibilité avec le reste de l'application */
-.card { background: rgba(255, 255, 255, 0.85); border: 1px solid #e7e5e4; border-radius: var(--radius); }
-.input { padding: 0.5rem 0.7rem; background: #fff; border: 2px solid #d6d3d1; border-radius: 10px; outline: none; }
-.input:focus { border-color: var(--acc); }
+/* ---------- Compatibilité ancien code ---------- */
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+}
 .btn-primary {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
   padding: 0.55rem 1rem; border: 0; border-radius: 12px; font-weight: 600; color: #fff; cursor: pointer;
@@ -116,6 +222,7 @@ body {
 }
 .btn-ghost {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
-  padding: 0.5rem 0.9rem; border: 2px solid #d6d3d1; border-radius: 12px; background: #fff; cursor: pointer;
+  padding: 0.5rem 0.9rem; color: var(--text); background: var(--surface);
+  border: 2px solid var(--line); border-radius: 12px; cursor: pointer;
 }
 .btn-ghost:hover { border-color: var(--acc); }
