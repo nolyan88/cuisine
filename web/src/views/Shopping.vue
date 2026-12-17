@@ -35,23 +35,23 @@ async function clearAll() {
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h1 class="text-2xl font-bold">🛒 Liste de courses</h1>
       <div class="flex gap-2">
-        <button class="btn-ghost" @click="clearChecked">Retirer les cochés</button>
-        <button class="btn-ghost" @click="clearAll">Tout vider</button>
+        <button class="k-btn k-btn-reset k-btn-sm" @click="clearChecked">Retirer les cochés</button>
+        <button class="k-btn k-btn-delete k-btn-sm" @click="clearAll">Tout vider</button>
       </div>
     </div>
 
-    <div v-if="!items.length" class="card p-8 text-center text-stone-500">
+    <div v-if="!items.length" class="k-section k-section-ing k-muted p-8 text-center">
       Ta liste est vide. Ouvre une recette, coche ce que tu as, puis « Ajouter le reste aux courses ».
     </div>
 
     <div v-else class="grid gap-4 sm:grid-cols-2">
-      <section v-for="[aisle, list] in byAisle" :key="aisle" class="card p-4">
-        <h2 class="mb-2 font-semibold text-brand-600">{{ aisle }}</h2>
-        <ul class="space-y-1.5 text-sm">
+      <section v-for="[aisle, list] in byAisle" :key="aisle" class="k-section k-section-ing">
+        <h2 class="k-section-title">{{ aisle }}</h2>
+        <ul class="space-y-2 text-sm">
           <li v-for="i in list" :key="i.id">
-            <label class="flex cursor-pointer items-start gap-2">
+            <label class="k-row" :class="i.checked ? 'k-row-done' : ''">
               <input type="checkbox" class="mt-1" :checked="!!i.checked" @change="toggle(i)" />
-              <span :class="i.checked ? 'text-stone-400 line-through' : ''">{{ i.qty ?? '' }} {{ i.unit }} {{ i.name }}</span>
+              <span>{{ i.qty ?? '' }} {{ i.unit }} {{ i.name }}</span>
             </label>
           </li>
         </ul>
