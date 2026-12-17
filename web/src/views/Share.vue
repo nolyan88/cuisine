@@ -28,6 +28,10 @@ function isAuthError(e) {
   return e?.status === 401 || e?.response?.status === 401 || /401|non connect|unauthor/i.test(String(e?.message || ''));
 }
 
+function openRecipe(id) {
+  router.replace('/recette/' + id);
+}
+
 async function importLink() {
   state.value = 'loading';
   message.value = 'Import en cours… cela peut prendre une minute (vidéo, transcription, IA).';
@@ -41,7 +45,7 @@ async function importLink() {
         ? `Recette « ${data.title} » créée.`
         : `Lien enregistré : « ${data.title} ». Les ingrédients sont à compléter à la main.`;
       detail.value = data.note || '';
-      if (data.auto) setTimeout(() => router.replace('/recipes/' + data.id), 1500);
+      if (data.auto) setTimeout(() => openRecipe(data.id), 1500);
     } else {
       state.value = 'error';
       message.value = data?.reason || 'Import impossible.';
@@ -79,9 +83,7 @@ onMounted(async () => {
     <p :class="state === 'error' ? 'text-red-600' : ''">{{ message }}</p>
     <p v-if="detail" class="k-muted text-xs">{{ detail }}</p>
     <div class="flex justify-center gap-2 pt-2">
-      <button v-if="recipeId" class="k-btn" @click="router.replace('/recipes/' + recipeId)">
-        Ouvrir la recette
-      </button>
+      <button v-if="recipeId" class="k-btn" @click="openRecipe(recipeId)">Ouvrir la recette</button>
       <button v-if="state === 'error'" class="k-btn" @click="router.replace('/')">Accueil</button>
     </div>
   </div>
