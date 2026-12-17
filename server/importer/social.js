@@ -199,33 +199,49 @@ async function transcribeAudio(url) {
 
 /* ---------- Téléchargement de la vidéo (MP4) ---------- */
 
+// Dernière erreur de téléchargement (pour l'afficher dans la note)
+let lastVideoError = '';
+
 // Télécharge la vidéo dans /data/videos/recette-<id>.mp4 et renvoie le nom du fichier
-// (ou null si impossible). Ne bloque jamais l'import : toute erreur est ignorée.
+// (ou null si impossible). Ne bloque jamais l'import : l'erreur est loggée et mémorisée.
 async function downloadVideo(url, id) {
-  if (!videoDownloadEnabled()) return null;
+  lastVideoError = '';
+  if (!videoDownloadEnabled()) {
+    lastVideoError = 'téléchargement vidéo désactivé';
+    return null;
+  }
   const dir = path.join(DATA_DIR, 'videos');
   await fs.mkdir(dir, { recursive: true });
   const name = `recette-${id}.mp4`;
   const target = path.join(dir, name);
-  const tmp = path.join(dir, `recette-${id}.part.mp4`);
+  const tmpBase = path.join(dir, `recette-${id}.part`);
   try {
     await run(
       YTDLP,
       [
         '--no-playlist', '--no-warnings',
-        // MP4 lisible partout, 720p maximum pour limiter la taille
-        '-f', 'b[ext=mp4][height<=720]/bv*[ext=mp4][height<=720]+ba[ext=m4a]/b[ext=mp4]/b',
+        // Format tolérant : meilleur MP4 si possible, sinon n'importe quel format, remuxé en MP4
+        '-f', 'b[ext=mp4]/bv*+ba/b',
         '--merge-output-format', 'mp4',
+        '--remux-video', 'mp4',
         '--max-filesize', '200M',
-        '-o', tmp,
+        '-o', `${tmpBase}.%(ext)s`,
         url,
       ],
       { timeout: 300000, maxBuffer: 10 * 1024 * 1024 }
     );
-    await fs.rename(tmp, target);
+    const file = (await fs.readdir(dir)).find((n) => n.startsWith(`recette-${id}.part.`));
+    if (!file) throw new Error('fichier non créé par yt-dlp');
+    await fs.rename(path.join(dir, file), target);
     return name;
-  } catch {
-    await fs.rm(tmp, { force: true }).catch(() => {});
+  } catch (e) {
+    const detail = String(e.stderr || e.message || e).trim().split('\n').slice(-2).join(' ').slice(0, 250);
+    lastVideoError = detail;
+    console.error(`[video] échec du téléchargement (recette ${id}) : ${detail}`);
+    const files = await fs.readdir(dir).catch(() => []);
+    for (const f of files) {
+      if (f.startsWith(`recette-${id}.part`)) await fs.rm(path.join(dir, f), { force: true }).catch(() => {});
+    }
     return null;
   }
 }
@@ -412,6 +428,11 @@ function makeNote(c, extra) {
   return [lus, ...c.notes, extra].filter(Boolean).join(' · ');
 }
 
+// Ajoute à la note la raison de l'échec du téléchargement vidéo
+function withVideoNote(note, video) {
+  return video ? note : `${note} · Vidéo non téléchargée : ${lastVideoError || 'raison inconnue'}`;
+}
+
 // Lance l'IA sur une recette déjà enregistrée
 async function analyse(id, url, c) {
   const text = buildPrompt(c);
@@ -449,7 +470,7 @@ export async function saveSocialLink(url) {
   const { auto, note } = await analyse(id, url, c);
   const video = await attachVideo(id, url);
   const finalTitle = db.prepare('SELECT title FROM recipes WHERE id = ?').get(id)?.title || title;
-  return { ok: true, id, title: finalTitle, auto, video, note };
+  return { ok: true, id, title: finalTitle, auto, video, note: withVideoNote(note, video) };
 }
 
 // Relance l'analyse IA sur une recette TikTok / YouTube existante
@@ -472,9 +493,10 @@ export async function reanalyzeSocial(id) {
   }
   const { auto, note } = await analyse(id, url, c);
   const video = rec.video_file ? true : await attachVideo(id, url);
-  if (!auto) return { ok: false, reason: note };
+  const fullNote = withVideoNote(note, video);
+  if (!auto) return { ok: false, reason: fullNote };
   const title = db.prepare('SELECT title FROM recipes WHERE id = ?').get(id)?.title;
-  return { ok: true, id, title, auto, video, note };
+  return { ok: true, id, title, auto, video, note: fullNote };
 }
 
 // Import strict (utilisé par l'import d'URL) : ne crée la recette que si l'IA en trouve une
@@ -505,5 +527,5 @@ export async function importSocial(url) {
   const { id } = insertBase(url, c, image);
   applyStructured(id, r, url);
   const video = await attachVideo(id, url);
-  return { ok: true, id, title: r.title || c.caption, video, note: makeNote(c) };
+  return { ok: true, id, title: r.title || c.caption, video, note: withVideoNote(makeNote(c), video) };
 }
