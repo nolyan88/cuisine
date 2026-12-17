@@ -51,12 +51,16 @@ async function clearAll() {
     </div>
 
     <div v-else class="grid gap-4 sm:grid-cols-2">
-      <!-- Un cadre par rayon -->
-      <section v-for="[aisle, list] in byAisle" :key="aisle" class="k-section k-section-ing s-frame">
-        <h2 class="k-section-title">{{ aisle }}</h2>
+      <!-- Un cadre par rayon, une couleur différente (palette qui tourne) -->
+      <section
+        v-for="([aisle, list], idx) in byAisle"
+        :key="aisle"
+        class="s-frame"
+        :class="'s-c' + (idx % 6)"
+      >
+        <h2 class="s-title">{{ aisle }}</h2>
         <ul class="space-y-2 text-sm">
           <li v-for="i in list" :key="i.id">
-            <!-- Chaque ligne est un bouton -->
             <button
               type="button"
               class="s-line"
@@ -75,16 +79,28 @@ async function clearAll() {
 </template>
 
 <style scoped>
-/* Cadre d'un rayon */
+/* Palette : --c = couleur forte, --bg = fond du cadre, --bd = bordure */
+.s-c0 { --c: #ea580c; --bg: #fff7ed; --bd: #fdba74; }
+.s-c1 { --c: #2563eb; --bg: #eff6ff; --bd: #93c5fd; }
+.s-c2 { --c: #16a34a; --bg: #f0fdf4; --bd: #86efac; }
+.s-c3 { --c: #9333ea; --bg: #faf5ff; --bd: #d8b4fe; }
+.s-c4 { --c: #e11d48; --bg: #fff1f2; --bd: #fda4af; }
+.s-c5 { --c: #0d9488; --bg: #f0fdfa; --bd: #5eead4; }
+
 .s-frame {
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 2px solid var(--bd);
+  border-top: 6px solid var(--c);
   border-radius: 1rem;
   padding: 1.25rem;
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--bg);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
 }
+.s-title {
+  margin-bottom: 0.75rem;
+  font-weight: 700;
+  color: var(--c);
+}
 
-/* Ligne = bouton pleine largeur */
 .s-line {
   display: flex;
   width: 100%;
@@ -92,23 +108,16 @@ async function clearAll() {
   gap: 0.75rem;
   padding: 0.65rem 0.75rem;
   text-align: left;
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--bd);
   border-radius: 0.75rem;
   background: #fff;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, transform 0.05s;
 }
-.s-line:hover {
-  border-color: rgba(0, 0, 0, 0.3);
-}
-.s-line:active {
-  transform: scale(0.99);
-}
-.s-text {
-  flex: 1;
-}
+.s-line:hover { border-color: var(--c); }
+.s-line:active { transform: scale(0.99); }
+.s-text { flex: 1; }
 
-/* Pastille case */
 .s-check {
   display: inline-flex;
   height: 1.4rem;
@@ -116,24 +125,14 @@ async function clearAll() {
   flex: none;
   align-items: center;
   justify-content: center;
-  border: 2px solid #9ca3af;
+  border: 2px solid var(--c);
   border-radius: 0.4rem;
   font-weight: 700;
   color: #fff;
   background: #fff;
 }
 
-/* Article pris */
-.s-line-done {
-  background: #ecfdf5;
-  border-color: #34d399;
-}
-.s-line-done .s-check {
-  background: #10b981;
-  border-color: #10b981;
-}
-.s-line-done .s-text {
-  text-decoration: line-through;
-  opacity: 0.6;
-}
+.s-line-done { background: var(--bg); border-color: var(--c); }
+.s-line-done .s-check { background: var(--c); }
+.s-line-done .s-text { text-decoration: line-through; opacity: 0.6; }
 </style>
