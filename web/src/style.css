@@ -45,17 +45,31 @@ body.dark {
   --frame2-bg: #1e2a5a;
 }
 
-html { font-size: var(--font-size); }
+html {
+  font-size: var(--font-size);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overflow-x: hidden;
+}
 
 body {
   min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
+  overflow-x: hidden;
   color: var(--text);
   font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   background: linear-gradient(var(--bg-angle), var(--bg1), var(--bg2)) fixed;
+  -webkit-tap-highlight-color: transparent;
 }
 body.bg-radial {
   background: radial-gradient(circle at 30% 20%, var(--bg1), var(--bg2)) fixed;
+}
+
+img,
+video,
+iframe {
+  max-width: 100%;
 }
 
 .k-muted { color: var(--muted); }
@@ -170,6 +184,8 @@ body.bg-radial {
   border: 1px solid var(--line);
   border-radius: 10px;
   cursor: pointer;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .k-row:hover { border-color: var(--acc); }
 .k-row-done { opacity: 0.6; text-decoration: line-through; }
@@ -183,6 +199,7 @@ body.bg-radial {
   border: 2px solid var(--line);
   border-radius: 10px;
   outline: none;
+  max-width: 100%;
 }
 .k-input:focus,
 .input:focus { border-color: var(--acc); }
@@ -195,6 +212,8 @@ body.bg-radial {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .k-step-num {
   flex: none;
@@ -226,3 +245,35 @@ body.bg-radial {
   border: 2px solid var(--line); border-radius: 12px; cursor: pointer;
 }
 .btn-ghost:hover { border-color: var(--acc); }
+
+/* ---------- Mobile ---------- */
+@media (max-width: 767px) {
+  /* 16px minimum : empêche iOS de zoomer quand on touche un champ */
+  input,
+  select,
+  textarea,
+  .k-input,
+  .input {
+    font-size: 16px;
+  }
+
+  .k-section {
+    padding: 0.9rem;
+  }
+
+  /* Zones tactiles plus confortables */
+  .k-btn,
+  .btn-primary,
+  .btn-ghost {
+    min-height: 2.5rem;
+  }
+  .k-btn-sm {
+    min-height: 2.2rem;
+  }
+
+  /* Pas d'effet de survol qui reste "collé" au toucher */
+  .k-btn:hover {
+    transform: none;
+    filter: none;
+  }
+}
