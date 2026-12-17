@@ -7,11 +7,13 @@ const router = useRouter();
 const route = useRoute();
 
 const sharedUrl = ref('');
-const message = ref('Lecture du lien partage...');
-const state = ref('loading');
+const message = ref('Lecture du lien partagé…');
+const state = ref('loading'); // loading | ok | error
 const recipeId = ref(null);
 const detail = ref('');
 
+/* Extrait un lien http(s) depuis les paramètres envoyés par le partage du téléphone.
+   iPhone et Android placent le lien dans url, text ou title selon l'application. */
 function extractUrl() {
   const q = route.query;
   const candidates = [q.url, q.text, q.title].filter(Boolean).map(String);
@@ -23,12 +25,11 @@ function extractUrl() {
 }
 
 function isAuthError(e) {
-  const msg = String((e && e.message) || '');
-  return (
-    (e && e.status === 401) ||
-    (e && e.response && e.response.status === 401) ||
-    /401|non connect|unauthor/i.test(msg)
-  );
+  return e?.status === 401 || e?.response?.status === 401 || /401|non connect|unauthor/i.test(String(e?.message || ''));
+}
+
+function goToList() {
+  router.replace('/');
 }
 
 function openRecipe(id) {
@@ -37,24 +38,23 @@ function openRecipe(id) {
 
 async function importLink() {
   state.value = 'loading';
-  message.value = 'Import en cours... cela peut prendre une minute.';
+  message.value = 'Import en cours… cela peut prendre une minute (vidéo, transcription, IA).';
   try {
     const res = await api.post('/api/admin/save-link', { url: sharedUrl.value });
-    const data = (res && res.data) || res;
-    if (data && data.ok) {
+    const data = res?.data ?? res;
+    if (data?.ok) {
       recipeId.value = data.id;
       state.value = 'ok';
-      if (data.auto) {
-        message.value = 'Recette creee : ' + data.title;
-      } else {
-        message.value = 'Lien enregistre : ' + data.title + '. Ingredients a completer a la main.';
-      }
+      message.value = data.auto
+        ? `Recette « ${data.title} » créée.`
+        : `Lien enregistré : « ${data.title} ». Les ingrédients sont à compléter à la main.`;
       detail.value = data.note || '';
-      if (data.auto) setTimeout(() => openRecipe(data.id), 1500);
+      // Retour automatique à la page des recettes
+      setTimeout(goToList, 1500);
     } else {
       state.value = 'error';
-      message.value = (data && data.reason) || 'Import impossible.';
-      if (data && data.id) recipeId.value = data.id;
+      message.value = data?.reason || 'Import impossible.';
+      if (data?.id) recipeId.value = data.id;
     }
   } catch (e) {
     if (isAuthError(e)) {
@@ -63,7 +63,7 @@ async function importLink() {
       return;
     }
     state.value = 'error';
-    message.value = (e && e.message) || 'Erreur pendant import.';
+    message.value = e?.message || 'Erreur pendant l’import.';
   }
 }
 
@@ -73,8 +73,8 @@ onMounted(async () => {
 
   if (!sharedUrl.value) {
     state.value = 'error';
-    message.value = 'Aucun lien recu.';
-    setTimeout(() => router.replace('/'), 1500);
+    message.value = 'Aucun lien reçu.';
+    setTimeout(goToList, 1500);
     return;
   }
   await importLink();
@@ -89,7 +89,7 @@ onMounted(async () => {
     <p v-if="detail" class="k-muted text-xs">{{ detail }}</p>
     <div class="flex justify-center gap-2 pt-2">
       <button v-if="recipeId" class="k-btn" @click="openRecipe(recipeId)">Ouvrir la recette</button>
-      <button v-if="state === 'error'" class="k-btn" @click="router.replace('/')">Accueil</button>
+      <button class="k-btn" @click="goToList">Retour aux recettes</button>
     </div>
   </div>
 </template>
