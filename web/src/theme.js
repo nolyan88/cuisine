@@ -2,43 +2,49 @@ import { reactive, watch } from 'vue';
 
 const STORAGE_KEY = 'cuisine-theme';
 
-/* ---------- Palettes des boutons de la barre ---------- */
+/* ---------- Palettes des boutons de la barre (+ cadres des recettes) ---------- */
 export const BUTTON_PALETTES = {
   vitamine: {
     name: 'Vitamine',
     courses: ['#fb923c', '#f59e0b'],
     import: ['#8b5cf6', '#6366f1'],
     params: ['#ec4899', '#f43f5e'],
+    frames: ['#ea580c', '#2563eb'],
   },
   ocean: {
     name: 'Océan',
     courses: ['#06b6d4', '#0ea5e9'],
     import: ['#3b82f6', '#6366f1'],
     params: ['#14b8a6', '#10b981'],
+    frames: ['#0891b2', '#4f46e5'],
   },
   foret: {
     name: 'Forêt',
     courses: ['#22c55e', '#16a34a'],
     import: ['#84cc16', '#65a30d'],
     params: ['#10b981', '#0d9488'],
+    frames: ['#16a34a', '#0d9488'],
   },
   pastel: {
     name: 'Pastel',
     courses: ['#fdba74', '#fb7185'],
     import: ['#a78bfa', '#818cf8'],
     params: ['#f472b6', '#e879f9'],
+    frames: ['#e879a0', '#8b5cf6'],
   },
   neon: {
     name: 'Néon',
     courses: ['#f43f5e', '#d946ef'],
     import: ['#22d3ee', '#3b82f6'],
     params: ['#a3e635', '#22c55e'],
+    frames: ['#d946ef', '#06b6d4'],
   },
   sobre: {
     name: 'Sobre',
     courses: ['#57534e', '#292524'],
     import: ['#64748b', '#334155'],
     params: ['#71717a', '#3f3f46'],
+    frames: ['#57534e', '#475569'],
   },
 };
 
@@ -100,6 +106,16 @@ function freshDefaults() {
 
 export const theme = reactive(freshDefaults());
 
+/* Éclaircit une couleur (#rrggbb) vers le blanc : sert aux fonds et bordures des cadres */
+function mix(hex, amount) {
+  const h = (hex || '#888888').replace('#', '');
+  const n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) =>
+    Math.round(c + (255 - c) * amount)
+  );
+  return `rgb(${ch[0]}, ${ch[1]}, ${ch[2]})`;
+}
+
 /* ---------- Application des variables CSS ---------- */
 export function applyTheme() {
   const root = document.documentElement;
@@ -118,15 +134,27 @@ export function applyTheme() {
   set('--bg2', theme.bg2);
   set('--bg-angle', `${theme.bgAngle}deg`);
   set('--radius', `${radius}px`);
-  set('--card-bg', card.bg);
+  set('--card-bg', dark ? 'rgba(30,27,75,0.75)' : card.bg);
   set('--card-blur', `${card.blur}px`);
-  set('--card-border', card.border);
+  set('--card-border', dark ? 'rgba(255,255,255,0.12)' : card.border);
   set('--font-size', `${theme.fontSize}px`);
 
   for (const b of ['courses', 'import', 'params']) {
     set(`--btn-${b}-from`, theme.buttons[b].from);
     set(`--btn-${b}-to`, theme.buttons[b].to);
   }
+
+  // Cadres des recettes : suivent la palette choisie (ou les boutons en mode perso)
+  const frames = BUTTON_PALETTES[theme.buttonPalette]?.frames || [
+    theme.buttons.courses.from,
+    theme.buttons.import.from,
+  ];
+  frames.forEach((c, i) => {
+    const n = i + 1;
+    set(`--frame${n}`, c);
+    set(`--frame${n}-bg`, dark ? 'rgba(255,255,255,0.06)' : mix(c, 0.92));
+    set(`--frame${n}-bd`, dark ? mix(c, 0.1) : mix(c, 0.6));
+  });
 
   body.classList.toggle('bg-radial', theme.bgType === 'radial');
   body.classList.toggle('dark', dark);
