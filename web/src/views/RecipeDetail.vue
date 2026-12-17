@@ -80,9 +80,17 @@
         <div>
           <h2 class="k-section-title">Étapes (facultatif)</h2>
           <div class="space-y-2">
-            <div v-for="(s, n) in draftSteps" :key="n" class="flex gap-2">
+            <div v-for="(s, n) in draftSteps" :key="n" class="flex items-start gap-2">
               <span class="k-step-num">{{ n + 1 }}</span>
               <textarea v-model="s.text" rows="2" class="k-input w-full" placeholder="Décris l'étape" @input="schedule"></textarea>
+              <input
+                v-model="s.minutes"
+                class="k-input w-24"
+                placeholder="Min"
+                title="Durée du chronomètre en minutes (facultatif)"
+                inputmode="decimal"
+                @input="schedule"
+              />
               <button class="k-btn k-btn-delete k-btn-sm" type="button" title="Supprimer" @click="removeStepRow(n)">✕</button>
             </div>
           </div>
@@ -148,16 +156,48 @@
             ({{ doneCount }}/{{ r.steps.length }}).</p>
           <ol class="space-y-3 text-sm">
             <li v-for="(s, n) in r.steps" :key="s.id">
-              <button
-                type="button"
+              <div
                 class="r-step"
-                :class="stepDone[s.id] ? 'r-step-done' : ''"
-                :aria-pressed="!!stepDone[s.id]"
-                @click="toggleStep(s)"
+                :class="[stepDone[s.id] ? 'r-step-done' : '', timers[s.id]?.finished ? 'r-step-ring' : '']"
               >
-                <span class="r-step-num">{{ stepDone[s.id] ? '✓' : n + 1 }}</span>
-                <span class="r-text">{{ s.text }}<em v-if="s.timer_seconds" class="ml-1 k-muted">({{ Math.round(s.timer_seconds / 60) }} min)</em></span>
-              </button>
+                <button
+                  type="button"
+                  class="r-step-main"
+                  :aria-pressed="!!stepDone[s.id]"
+                  @click="toggleStep(s)"
+                >
+                  <span class="r-step-num">{{ stepDone[s.id] ? '✓' : n + 1 }}</span>
+                  <span class="r-text">{{ s.text }}<em v-if="s.timer_seconds" class="ml-1 k-muted">({{ fmtDuration(s.timer_seconds) }})</em></span>
+                </button>
+
+                <!-- Chronomètre de l'étape -->
+                <div v-if="s.timer_seconds > 0" class="r-timer">
+                  <button
+                    v-if="!timers[s.id]"
+                    type="button"
+                    class="k-btn k-btn-main k-btn-sm"
+                    @click="startTimer(s)"
+                  >
+                    ⏱ Lancer {{ fmtDuration(s.timer_seconds) }}
+                  </button>
+                  <template v-else>
+                    <span class="r-clock" :class="{ 'r-clock-end': timers[s.id].finished }">
+                      {{ timers[s.id].finished ? '⏰ Terminé !' : fmtClock(timers[s.id].remaining) }}
+                    </span>
+                    <button
+                      v-if="!timers[s.id].finished"
+                      type="button"
+                      class="k-btn k-btn-reset k-btn-sm"
+                      @click="togglePause(s)"
+                    >
+                      {{ timers[s.id].running ? '⏸ Pause' : '▶ Reprendre' }}
+                    </button>
+                    <button type="button" class="k-btn k-btn-reset k-btn-sm" @click="stopTimer(s)">
+                      {{ timers[s.id].finished ? 'OK' : '⏹ Arrêter' }}
+                    </button>
+                  </template>
+                </div>
+              </div>
             </li>
           </ol>
         </section>
@@ -264,12 +304,16 @@ async function load() {
   }
 }
 
-// La route serveur est /api/auth/me : elle renvoie directement l'utilisateur
 async function loadMe() {
   try {
     const me = await api('/api/auth/me')
     const u = me?.user || me || {}
-    isAdmin.value = u.role === 'admin' || u.isAdmin === true || u.is_admin === true
+    isAdmin.value =
+      u.role === 'admin' ||
+      u.isAdmin === true ||
+      u.is_admin === true ||
+      me?.role === 'admin' ||
+      me?.isAdmin === true
   } catch {
     isAdmin.value = false
   }
@@ -314,11 +358,126 @@ function resetSteps() {
   localStorage.setItem(stepsKey.value, JSON.stringify({}))
 }
 
+/* ---------- Chronomètres ---------- */
+// timers[stepId] = { remaining (s), running, finished, endAt (ms) }
+const timers = ref({})
+let tick = null
+let audioCtx = null
+
+function fmtClock(sec) {
+  const s = Math.max(0, Math.round(sec))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const ss = s % 60
+  const p = (n) => String(n).padStart(2, '0')
+  return h > 0 ? `${h}:${p(m)}:${p(ss)}` : `${p(m)}:${p(ss)}`
+}
+function fmtDuration(sec) {
+  const m = Math.round(sec / 60)
+  if (m >= 60) {
+    const h = Math.floor(m / 60)
+    const rest = m % 60
+    return rest ? `${h} h ${rest} min` : `${h} h`
+  }
+  return m >= 1 ? `${m} min` : `${sec} s`
+}
+
+function beep() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)()
+    const play = (delay) => {
+      const o = audioCtx.createOscillator()
+      const g = audioCtx.createGain()
+      o.type = 'sine'
+      o.frequency.value = 880
+      g.gain.value = 0.25
+      o.connect(g)
+      g.connect(audioCtx.destination)
+      o.start(audioCtx.currentTime + delay)
+      o.stop(audioCtx.currentTime + delay + 0.3)
+    }
+    for (let i = 0; i < 4; i++) play(i * 0.5)
+  } catch {
+    /* pas de son disponible */
+  }
+  if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300])
+}
+
+function runTick() {
+  const now = Date.now()
+  let anyRunning = false
+  const next = { ...timers.value }
+  for (const key of Object.keys(next)) {
+    const t = next[key]
+    if (!t.running) continue
+    const remaining = Math.max(0, Math.round((t.endAt - now) / 1000))
+    if (remaining <= 0) {
+      next[key] = { ...t, remaining: 0, running: false, finished: true }
+      beep()
+    } else {
+      next[key] = { ...t, remaining }
+      anyRunning = true
+    }
+  }
+  timers.value = next
+  if (!anyRunning && tick) {
+    clearInterval(tick)
+    tick = null
+  }
+}
+function ensureTick() {
+  if (!tick) tick = setInterval(runTick, 250)
+}
+
+function startTimer(s) {
+  // Déverrouille l'audio (nécessite un geste de l'utilisateur)
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)()
+    audioCtx.resume?.()
+  } catch {
+    /* ignore */
+  }
+  timers.value = {
+    ...timers.value,
+    [s.id]: {
+      remaining: s.timer_seconds,
+      running: true,
+      finished: false,
+      endAt: Date.now() + s.timer_seconds * 1000,
+    },
+  }
+  ensureTick()
+}
+function togglePause(s) {
+  const t = timers.value[s.id]
+  if (!t || t.finished) return
+  if (t.running) {
+    timers.value = {
+      ...timers.value,
+      [s.id]: { ...t, running: false, remaining: Math.max(0, Math.round((t.endAt - Date.now()) / 1000)) },
+    }
+  } else {
+    timers.value = {
+      ...timers.value,
+      [s.id]: { ...t, running: true, endAt: Date.now() + t.remaining * 1000 },
+    }
+    ensureTick()
+  }
+}
+function stopTimer(s) {
+  const next = { ...timers.value }
+  delete next[s.id]
+  timers.value = next
+}
+
 /* ---------- Édition ---------- */
 function startEdit() {
   draftTitle.value = r.value.title
   draftIng.value = r.value.ingredients.map((i) => ({ qty: i.qty ?? '', unit: i.unit || '', name: i.name || '' }))
-  draftSteps.value = r.value.steps.map((s) => ({ text: s.text, timer_seconds: s.timer_seconds || null }))
+  draftSteps.value = r.value.steps.map((s) => ({
+    text: s.text,
+    minutes: s.timer_seconds ? String(Math.round((s.timer_seconds / 60) * 100) / 100) : '',
+  }))
   saveState.value = ''
   editing.value = true
 }
@@ -330,7 +489,7 @@ function removeIngRow(n) {
   schedule()
 }
 function addStepRow() {
-  draftSteps.value.push({ text: '', timer_seconds: null })
+  draftSteps.value.push({ text: '', minutes: '' })
 }
 function removeStepRow(n) {
   draftSteps.value.splice(n, 1)
@@ -348,7 +507,15 @@ async function save() {
       body: JSON.stringify({
         title: draftTitle.value,
         ingredients: draftIng.value.filter((i) => String(i.name).trim()),
-        steps: draftSteps.value.filter((s) => String(s.text).trim()),
+        steps: draftSteps.value
+          .filter((s) => String(s.text).trim())
+          .map((s) => {
+            const min = parseFloat(String(s.minutes).replace(',', '.'))
+            return {
+              text: s.text,
+              timer_seconds: min > 0 ? Math.round(min * 60) : null,
+            }
+          }),
       }),
     })
     saveState.value = 'saved'
@@ -381,8 +548,14 @@ onMounted(() => {
   load()
   loadMe()
 })
-onBeforeUnmount(() => clearTimeout(saveTimer))
-watch(id, load)
+onBeforeUnmount(() => {
+  clearTimeout(saveTimer)
+  if (tick) clearInterval(tick)
+})
+watch(id, () => {
+  timers.value = {}
+  load()
+})
 </script>
 
 <style scoped>
@@ -408,7 +581,7 @@ watch(id, load)
   color: var(--c);
 }
 
-/* Ligne d'ingrédient / d'étape = bouton */
+/* Ligne d'ingrédient / d'étape */
 .r-line,
 .r-step {
   display: flex;
@@ -421,19 +594,62 @@ watch(id, load)
   border: 1px solid var(--bd);
   border-radius: calc(var(--radius) * 0.75);
   background: var(--surface);
-  cursor: pointer;
   transition: background 0.15s, border-color 0.15s, transform 0.05s;
+}
+.r-line {
+  cursor: pointer;
 }
 .r-line:hover,
 .r-step:hover {
   border-color: var(--c);
 }
-.r-line:active,
-.r-step:active {
+.r-line:active {
   transform: scale(0.99);
 }
 .r-text {
   flex: 1;
+}
+
+/* Étape : zone cliquable + chronomètre */
+.r-step {
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.r-step-main {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.r-timer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-left: 2.45rem;
+}
+.r-clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--c);
+}
+.r-clock-end {
+  color: #dc2626;
+}
+.r-step-ring {
+  border-color: #dc2626;
+  animation: r-ring 0.8s ease-in-out infinite;
+}
+@keyframes r-ring {
+  0%, 100% { background: var(--surface); }
+  50% { background: #fee2e2; }
 }
 
 /* Pastille case à cocher */
