@@ -98,20 +98,18 @@ async function doSaveLink() {
   <div :class="session.user ? 'app-shell' : ''">
     <!-- Barre latérale (barre horizontale sur mobile) -->
     <aside v-if="session.user" class="k-header app-side">
-      <div class="app-top">
-        <RouterLink to="/" class="app-logo text-xl font-extrabold k-grad-text">🍳 Cuisine</RouterLink>
-        <div class="app-user">
-          <span class="app-username px-1 text-sm font-medium">{{ session.user.username }}</span>
-          <button class="k-btn k-soft" @click="out">Déconnexion</button>
-        </div>
-      </div>
+      <RouterLink to="/" class="app-logo text-xl font-extrabold k-grad-text">🍳 Cuisine</RouterLink>
 
       <nav class="app-nav">
         <RouterLink to="/courses" class="k-btn k-btn-courses" :style="btnStyle('courses')">🛒 Courses</RouterLink>
         <button type="button" class="k-btn k-btn-import" :style="btnStyle('import')" @click="openImport">⬇️ Import</button>
         <RouterLink to="/parametres" class="k-btn k-btn-params" :style="btnStyle('params')">🎨 Paramètres</RouterLink>
-        <RouterLink to="/admin" class="k-btn k-soft">⚙️ Admin</RouterLink>
       </nav>
+
+      <div class="app-user">
+        <span class="px-1 text-sm font-medium">{{ session.user.username }}</span>
+        <button class="k-btn k-soft" @click="out">Déconnexion</button>
+      </div>
     </aside>
 
     <main class="app-main">
@@ -125,7 +123,7 @@ async function doSaveLink() {
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
     @click.self="closeImport"
   >
-    <div class="card import-card w-full max-w-lg space-y-4 bg-white p-6">
+    <div class="card w-full max-w-lg space-y-4 bg-white p-6">
       <div class="flex items-center justify-between">
         <h2 class="text-lg font-bold">Importer une recette</h2>
         <button class="btn-ghost" type="button" :disabled="importing" @click="closeImport">✕</button>
@@ -136,7 +134,7 @@ async function doSaveLink() {
       </p>
       <input
         v-model="importUrl"
-        class="input import-input w-full"
+        class="input w-full"
         placeholder="https://…"
         autofocus
         :disabled="importing"
@@ -158,74 +156,39 @@ async function doSaveLink() {
 /* Mobile : barre horizontale en haut */
 .app-shell {
   display: block;
-  min-height: 100vh;
-  min-height: 100dvh;
 }
 .app-side {
   position: sticky;
   top: 0;
   z-index: 20;
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: calc(0.6rem + env(safe-area-inset-top)) calc(0.75rem + env(safe-area-inset-right)) 0.6rem
-    calc(0.75rem + env(safe-area-inset-left));
-}
-.app-top {
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
+  padding: 0.75rem 1rem;
 }
 .app-nav {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 0.5rem;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  padding-bottom: 2px;
-}
-.app-nav::-webkit-scrollbar {
-  display: none;
-}
-.app-nav :deep(.k-btn) {
-  flex: none;
-  white-space: nowrap;
+  flex: 1;
 }
 .app-user {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-width: 0;
-}
-.app-username {
-  max-width: 7rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .app-main {
   margin: 0 auto;
-  width: 100%;
   max-width: 72rem;
-  padding: 1rem calc(0.75rem + env(safe-area-inset-right)) calc(1.5rem + env(safe-area-inset-bottom))
-    calc(0.75rem + env(safe-area-inset-left));
-  overflow-x: hidden;
-}
-.import-card {
-  max-height: 90vh;
-  max-height: 90dvh;
-  overflow-y: auto;
-}
-.import-input {
-  font-size: 16px; /* évite le zoom automatique sur iPhone */
+  padding: 1.5rem 1rem;
 }
 
 /* Ordinateur : barre latérale à gauche */
 @media (min-width: 768px) {
   .app-shell {
     display: flex;
+    min-height: 100vh;
   }
   .app-side {
     position: sticky;
@@ -235,15 +198,10 @@ async function doSaveLink() {
     flex: none;
     flex-direction: column;
     align-items: stretch;
+    flex-wrap: nowrap;
     gap: 1rem;
     padding: 1.25rem 0.9rem;
     overflow-y: auto;
-  }
-  .app-top {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 1rem;
-    order: 0;
   }
   .app-logo {
     padding: 0 0.25rem;
@@ -251,7 +209,7 @@ async function doSaveLink() {
   .app-nav {
     flex: 1;
     flex-direction: column;
-    overflow: visible;
+    flex-wrap: nowrap;
   }
   .app-nav :deep(.k-btn) {
     width: 100%;
@@ -260,9 +218,6 @@ async function doSaveLink() {
   .app-user {
     flex-direction: column;
     align-items: stretch;
-  }
-  .app-username {
-    max-width: none;
   }
   .app-user :deep(.k-btn) {
     width: 100%;
