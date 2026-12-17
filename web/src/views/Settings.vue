@@ -69,7 +69,9 @@ function confirmReset() {
     <!-- ===== Thèmes ===== -->
     <section v-if="tab === 'themes'" class="k-card p-5">
       <h2 class="mb-1 font-semibold">Thèmes complets</h2>
-      <p class="k-muted mb-4 text-sm">Un thème règle le fond, la couleur principale, le mode et la palette des boutons.</p>
+      <p class="k-muted mb-4 text-sm">
+        Un thème règle toute l'interface : fond, couleur principale, mode, boutons et cadres des recettes.
+      </p>
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <button
           v-for="(t, key) in THEMES"
@@ -94,6 +96,10 @@ function confirmReset() {
           <span class="k-btn k-btn-courses">🛒 Courses</span>
           <span class="k-btn k-btn-import">⬇️ Import</span>
           <span class="k-btn k-btn-params">🎨 Paramètres</span>
+        </div>
+        <div class="mt-4 grid gap-3 sm:grid-cols-2">
+          <div class="k-section k-section-ing text-sm font-semibold">🥕 Cadre des ingrédients</div>
+          <div class="k-section k-section-prep text-sm font-semibold">👩‍🍳 Cadre de la préparation</div>
         </div>
       </section>
 
