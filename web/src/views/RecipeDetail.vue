@@ -264,16 +264,12 @@ async function load() {
   }
 }
 
+// La route serveur est /api/auth/me : elle renvoie directement l'utilisateur
 async function loadMe() {
   try {
-    const me = await api('/api/me')
+    const me = await api('/api/auth/me')
     const u = me?.user || me || {}
-    isAdmin.value =
-      u.role === 'admin' ||
-      u.isAdmin === true ||
-      u.is_admin === true ||
-      me?.role === 'admin' ||
-      me?.isAdmin === true
+    isAdmin.value = u.role === 'admin' || u.isAdmin === true || u.is_admin === true
   } catch {
     isAdmin.value = false
   }
