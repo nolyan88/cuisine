@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { db, getSetting } from '../db.js';
+import { db, getSetting, DATA_DIR } from '../db.js';
 import { downloadImage } from './images.js';
 import { guessAisle } from '../aisles.js';
 
@@ -48,6 +48,10 @@ function transcribeEnabled() {
 }
 function maxSeconds() {
   return (Number(getSetting('transcribe_max_minutes', String(DEFAULT_MAX_MINUTES))) || DEFAULT_MAX_MINUTES) * 60;
+}
+// Téléchargement de la vidéo sur le serveur (activé par défaut)
+function videoDownloadEnabled() {
+  return getSetting('video_download_enabled', '1') !== '0';
 }
 
 /* ---------- Récupération des métadonnées ---------- */
@@ -191,6 +195,47 @@ async function transcribeAudio(url) {
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/* ---------- Téléchargement de la vidéo (MP4) ---------- */
+
+// Télécharge la vidéo dans /data/videos/recette-<id>.mp4 et renvoie le nom du fichier
+// (ou null si impossible). Ne bloque jamais l'import : toute erreur est ignorée.
+async function downloadVideo(url, id) {
+  if (!videoDownloadEnabled()) return null;
+  const dir = path.join(DATA_DIR, 'videos');
+  await fs.mkdir(dir, { recursive: true });
+  const name = `recette-${id}.mp4`;
+  const target = path.join(dir, name);
+  const tmp = path.join(dir, `recette-${id}.part.mp4`);
+  try {
+    await run(
+      YTDLP,
+      [
+        '--no-playlist', '--no-warnings',
+        // MP4 lisible partout, 720p maximum pour limiter la taille
+        '-f', 'b[ext=mp4][height<=720]/bv*[ext=mp4][height<=720]+ba[ext=m4a]/b[ext=mp4]/b',
+        '--merge-output-format', 'mp4',
+        '--max-filesize', '200M',
+        '-o', tmp,
+        url,
+      ],
+      { timeout: 300000, maxBuffer: 10 * 1024 * 1024 }
+    );
+    await fs.rename(tmp, target);
+    return name;
+  } catch {
+    await fs.rm(tmp, { force: true }).catch(() => {});
+    return null;
+  }
+}
+
+// Télécharge la vidéo d'une recette et mémorise le fichier. Renvoie true si OK.
+async function attachVideo(id, url) {
+  const file = await downloadVideo(url, id);
+  if (!file) return false;
+  db.prepare('UPDATE recipes SET video_file = ? WHERE id = ?').run(file, id);
+  return true;
 }
 
 /* ---------- Collecte de tout le texte disponible ---------- */
@@ -389,7 +434,7 @@ async function analyse(id, url, c) {
 /* ---------- Fonctions exportées ---------- */
 
 // Enregistre le lien puis tente de créer automatiquement la recette
-// (légende + sous-titres ou transcription audio)
+// (légende + sous-titres ou transcription audio), et télécharge la vidéo
 export async function saveSocialLink(url) {
   const exists = db.prepare('SELECT id FROM recipes WHERE source_url = ?').get(url);
   if (exists) return { ok: false, reason: 'Déjà enregistrée', id: exists.id };
@@ -402,13 +447,17 @@ export async function saveSocialLink(url) {
 
   const { id, title } = insertBase(url, c, image);
   const { auto, note } = await analyse(id, url, c);
+  const video = await attachVideo(id, url);
   const finalTitle = db.prepare('SELECT title FROM recipes WHERE id = ?').get(id)?.title || title;
-  return { ok: true, id, title: finalTitle, auto, note };
+  return { ok: true, id, title: finalTitle, auto, video, note };
 }
 
 // Relance l'analyse IA sur une recette TikTok / YouTube existante
+// (télécharge aussi la vidéo si elle n'est pas encore sur le serveur)
 export async function reanalyzeSocial(id) {
-  const rec = db.prepare('SELECT id, source_url, video_url, image FROM recipes WHERE id = ?').get(id);
+  const rec = db
+    .prepare('SELECT id, source_url, video_url, video_file, image FROM recipes WHERE id = ?')
+    .get(id);
   if (!rec) return { ok: false, reason: 'Recette introuvable' };
   const url = rec.video_url || rec.source_url;
   if (!url || !isSocialUrl(url)) return { ok: false, reason: "Cette recette ne vient pas d'une vidéo" };
@@ -422,9 +471,10 @@ export async function reanalyzeSocial(id) {
     } catch {}
   }
   const { auto, note } = await analyse(id, url, c);
+  const video = rec.video_file ? true : await attachVideo(id, url);
   if (!auto) return { ok: false, reason: note };
   const title = db.prepare('SELECT title FROM recipes WHERE id = ?').get(id)?.title;
-  return { ok: true, id, title, auto, note };
+  return { ok: true, id, title, auto, video, note };
 }
 
 // Import strict (utilisé par l'import d'URL) : ne crée la recette que si l'IA en trouve une
@@ -454,5 +504,6 @@ export async function importSocial(url) {
 
   const { id } = insertBase(url, c, image);
   applyStructured(id, r, url);
-  return { ok: true, id, title: r.title || c.caption, note: makeNote(c) };
+  const video = await attachVideo(id, url);
+  return { ok: true, id, title: r.title || c.caption, video, note: makeNote(c) };
 }
