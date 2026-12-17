@@ -27,7 +27,11 @@ const norm = (s) => String(s || '').trim().toLowerCase();
 
 const isAdmin = computed(() => me.value && (me.value.is_admin || me.value.role === 'admin'));
 
+// Vidéo téléchargée sur le serveur (prioritaire sur les lecteurs externes)
+const localVideo = computed(() => (r.value?.video_file ? `/videos/${r.value.video_file}` : ''));
+
 const videoKind = computed(() => {
+  if (localVideo.value) return 'local';
   const u = r.value?.video_url || '';
   if (/tiktok\.com/.test(u)) return 'tiktok';
   if (/instagram\.com/.test(u)) return 'instagram';
@@ -239,10 +243,19 @@ async function finishEdit() {
       <h1 class="text-3xl font-bold">{{ r.title }}</h1>
       <img v-if="r.image && !videoKind" :src="r.image" :alt="r.title" class="max-h-96 w-full rounded-2xl object-cover" />
 
-      <!-- Vidéo intégrée (TikTok / Instagram / YouTube) -->
+      <!-- Vidéo (fichier local, ou TikTok / Instagram / YouTube intégré) -->
       <section v-if="videoKind" class="card flex flex-col items-center gap-3 p-4">
+        <video
+          v-if="videoKind === 'local'"
+          :src="localVideo"
+          :poster="r.image || undefined"
+          controls
+          playsinline
+          preload="metadata"
+          class="max-h-[75vh] w-full max-w-md rounded-xl bg-black"
+        ></video>
         <blockquote
-          v-if="videoKind === 'tiktok' && tiktokId && !tiktokFailed"
+          v-else-if="videoKind === 'tiktok' && tiktokId && !tiktokFailed"
           class="tiktok-embed"
           :cite="r.video_url"
           :data-video-id="tiktokId"
@@ -267,7 +280,7 @@ async function finishEdit() {
           allowfullscreen
         ></iframe>
         <img v-else-if="r.image" :src="r.image" :alt="r.title" class="max-h-96 rounded-2xl object-cover" />
-        <a :href="r.video_url" target="_blank" rel="noopener" class="text-sm text-brand-600 underline">
+        <a v-if="r.video_url" :href="r.video_url" target="_blank" rel="noopener" class="text-sm text-brand-600 underline">
           Voir l'original{{ r.source_name ? ' (' + r.source_name + ')' : '' }}
         </a>
       </section>
