@@ -2,8 +2,20 @@
   "name": "Cuisine",
   "short_name": "Cuisine",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#fffaf5",
   "theme_color": "#f97316",
-  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ],
+  "share_target": {
+    "action": "/partage",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }
