@@ -101,23 +101,30 @@
       </section>
 
       <div v-else class="grid gap-6 md:grid-cols-3">
-        <section class="k-section k-section-ing md:col-span-1">
+        <!-- Cadre ingrédients -->
+        <section class="k-section k-section-ing r-frame md:col-span-1">
           <div class="mb-1 flex items-center justify-between gap-2">
             <h2 class="k-section-title" style="border: 0; margin: 0; padding: 0">Ingrédients ({{ r.servings }} pers.)</h2>
             <button v-if="r.ingredients.length" type="button" class="k-btn k-btn-reset k-btn-sm" @click="resetChecks">
               ↺ Réinitialiser
             </button>
           </div>
-          <p v-if="r.ingredients.length" class="mb-3 text-xs k-muted">Coche ce que tu as déjà à la maison.</p>
+          <p v-if="r.ingredients.length" class="mb-3 text-xs k-muted">Touche un ingrédient que tu as déjà à la maison.</p>
           <p v-else class="mb-3 text-sm k-muted">
             Aucun ingrédient pour l'instant.<span v-if="isAdmin"> Utilise « Modifier la recette » pour les saisir.</span>
           </p>
           <ul class="space-y-2 text-sm">
             <li v-for="i in r.ingredients" :key="i.id">
-              <label class="k-row" :class="have[i.id] ? 'k-row-done' : ''">
-                <input type="checkbox" class="mt-1" :checked="have[i.id]" @change="toggle(i); remember(i)" />
-                <span>{{ i.qty ?? '' }} {{ i.unit }} {{ i.name }}</span>
-              </label>
+              <button
+                type="button"
+                class="r-line"
+                :class="have[i.id] ? 'r-line-done' : ''"
+                :aria-pressed="!!have[i.id]"
+                @click="toggle(i); remember(i)"
+              >
+                <span class="r-check">{{ have[i.id] ? '✓' : '' }}</span>
+                <span class="r-text">{{ i.qty ?? '' }} {{ i.unit }} {{ i.name }}</span>
+              </button>
             </li>
           </ul>
           <button v-if="r.ingredients.length" class="k-btn k-btn-main k-btn-full mt-4" @click="addMissing">
@@ -128,13 +135,29 @@
           </p>
         </section>
 
-        <section class="k-section k-section-prep md:col-span-2">
-          <h2 class="k-section-title">Préparation</h2>
+        <!-- Cadre préparation -->
+        <section class="k-section k-section-prep r-frame md:col-span-2">
+          <div class="mb-1 flex items-center justify-between gap-2">
+            <h2 class="k-section-title" style="border: 0; margin: 0; padding: 0">Préparation</h2>
+            <button v-if="r.steps.length" type="button" class="k-btn k-btn-reset k-btn-sm" @click="resetSteps">
+              ↺ Réinitialiser
+            </button>
+          </div>
           <p v-if="!r.steps.length" class="text-sm k-muted">Pas d'étapes : regarde la vidéo ci-dessus.</p>
+          <p v-else class="mb-3 text-xs k-muted">Touche une étape pour la marquer comme terminée
+            ({{ doneCount }}/{{ r.steps.length }}).</p>
           <ol class="space-y-3 text-sm">
-            <li v-for="(s, n) in r.steps" :key="s.id" class="k-step">
-              <span class="k-step-num">{{ n + 1 }}</span>
-              <span>{{ s.text }}<em v-if="s.timer_seconds" class="ml-1 k-muted">({{ Math.round(s.timer_seconds / 60) }} min)</em></span>
+            <li v-for="(s, n) in r.steps" :key="s.id">
+              <button
+                type="button"
+                class="r-step"
+                :class="stepDone[s.id] ? 'r-step-done' : ''"
+                :aria-pressed="!!stepDone[s.id]"
+                @click="toggleStep(s)"
+              >
+                <span class="r-step-num">{{ stepDone[s.id] ? '✓' : n + 1 }}</span>
+                <span class="r-text">{{ s.text }}<em v-if="s.timer_seconds" class="ml-1 k-muted">({{ Math.round(s.timer_seconds / 60) }} min)</em></span>
+              </button>
             </li>
           </ol>
         </section>
@@ -142,3 +165,304 @@
     </article>
   </div>
 </template>
+
+<script setup>
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { useRoute, useRouter, RouterLink } from 'vue-router'
+
+const route = useRoute()
+const router = useRouter()
+
+const r = ref(null)
+const error = ref('')
+const msg = ref('')
+const have = ref({})
+const stepDone = ref({})
+const isAdmin = ref(false)
+const deleting = ref(false)
+const tiktokFailed = ref(false)
+
+// Édition
+const editing = ref(false)
+const draftTitle = ref('')
+const draftIng = ref([])
+const draftSteps = ref([])
+const saveState = ref('')
+const saveMsg = ref('')
+let saveTimer = null
+
+const id = computed(() => route.params.id)
+const haveKey = computed(() => `cuisine-have-${id.value}`)
+const stepsKey = computed(() => `cuisine-steps-${id.value}`)
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, {
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  })
+  if (!res.ok) throw new Error((await res.text()) || res.statusText)
+  const ct = res.headers.get('content-type') || ''
+  return ct.includes('json') ? res.json() : res.text()
+}
+
+/* ---------- Vidéo ---------- */
+const localVideo = computed(() => (r.value && r.value.video_file ? r.value.video_file : ''))
+const tiktokId = computed(() => {
+  const m = (r.value?.video_url || '').match(/video\/(\d+)/)
+  return m ? m[1] : ''
+})
+const youtubeId = computed(() => {
+  const u = r.value?.video_url || ''
+  const m = u.match(/(?:youtu\.be\/|v=|shorts\/)([\w-]{11})/)
+  return m ? m[1] : ''
+})
+const instagramEmbed = computed(() => {
+  const u = r.value?.video_url || ''
+  const m = u.match(/instagram\.com\/(?:reel|p)\/([\w-]+)/)
+  return m ? `https://www.instagram.com/p/${m[1]}/embed` : ''
+})
+const videoKind = computed(() => {
+  if (!r.value) return ''
+  if (localVideo.value) return 'local'
+  const u = r.value.video_url || ''
+  if (/tiktok\.com/.test(u)) return 'tiktok'
+  if (/youtu/.test(u)) return 'youtube'
+  if (/instagram\.com/.test(u)) return 'instagram'
+  return ''
+})
+
+function loadTiktokScript() {
+  if (videoKind.value !== 'tiktok') return
+  if (document.querySelector('script[src*="tiktok.com/embed.js"]')) return
+  const s = document.createElement('script')
+  s.src = 'https://www.tiktok.com/embed.js'
+  s.async = true
+  s.onerror = () => (tiktokFailed.value = true)
+  document.body.appendChild(s)
+}
+
+/* ---------- Chargement ---------- */
+async function load() {
+  error.value = ''
+  try {
+    r.value = await api(`/api/recipes/${id.value}`)
+    r.value.ingredients ||= []
+    r.value.steps ||= []
+    have.value = JSON.parse(localStorage.getItem(haveKey.value) || '{}')
+    stepDone.value = JSON.parse(localStorage.getItem(stepsKey.value) || '{}')
+    setTimeout(loadTiktokScript, 0)
+  } catch (e) {
+    error.value = 'Impossible de charger la recette.'
+  }
+}
+
+async function loadMe() {
+  try {
+    const me = await api('/api/me')
+    isAdmin.value = me?.role === 'admin' || me?.isAdmin === true
+  } catch {
+    isAdmin.value = false
+  }
+}
+
+/* ---------- Ingrédients (cases) ---------- */
+function toggle(i) {
+  have.value = { ...have.value, [i.id]: !have.value[i.id] }
+}
+function remember() {
+  localStorage.setItem(haveKey.value, JSON.stringify(have.value))
+}
+function resetChecks() {
+  have.value = {}
+  remember()
+}
+
+async function addMissing() {
+  const missing = r.value.ingredients.filter((i) => !have.value[i.id])
+  try {
+    await api('/api/shopping', {
+      method: 'POST',
+      body: JSON.stringify({
+        recipe_id: r.value.id,
+        items: missing.map((i) => ({ qty: i.qty, unit: i.unit, name: i.name })),
+      }),
+    })
+    msg.value = `${missing.length} ingrédient(s) ajouté(s).`
+  } catch {
+    msg.value = "Erreur lors de l'ajout."
+  }
+}
+
+/* ---------- Étapes terminées ---------- */
+const doneCount = computed(() => (r.value ? r.value.steps.filter((s) => stepDone.value[s.id]).length : 0))
+function toggleStep(s) {
+  stepDone.value = { ...stepDone.value, [s.id]: !stepDone.value[s.id] }
+  localStorage.setItem(stepsKey.value, JSON.stringify(stepDone.value))
+}
+function resetSteps() {
+  stepDone.value = {}
+  localStorage.setItem(stepsKey.value, JSON.stringify({}))
+}
+
+/* ---------- Édition ---------- */
+function startEdit() {
+  draftTitle.value = r.value.title
+  draftIng.value = r.value.ingredients.map((i) => ({ qty: i.qty ?? '', unit: i.unit || '', name: i.name || '' }))
+  draftSteps.value = r.value.steps.map((s) => ({ text: s.text, timer_seconds: s.timer_seconds || null }))
+  saveState.value = ''
+  editing.value = true
+}
+function addIngRow() {
+  draftIng.value.push({ qty: '', unit: '', name: '' })
+}
+function removeIngRow(n) {
+  draftIng.value.splice(n, 1)
+  schedule()
+}
+function addStepRow() {
+  draftSteps.value.push({ text: '', timer_seconds: null })
+}
+function removeStepRow(n) {
+  draftSteps.value.splice(n, 1)
+  schedule()
+}
+function schedule() {
+  saveState.value = 'saving'
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(save, 800)
+}
+async function save() {
+  try {
+    await api(`/api/recipes/${id.value}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        title: draftTitle.value,
+        ingredients: draftIng.value.filter((i) => String(i.name).trim()),
+        steps: draftSteps.value.filter((s) => String(s.text).trim()),
+      }),
+    })
+    saveState.value = 'saved'
+  } catch (e) {
+    saveState.value = 'error'
+    saveMsg.value = "Échec de l'enregistrement"
+  }
+}
+async function finishEdit() {
+  clearTimeout(saveTimer)
+  await save()
+  editing.value = false
+  await load()
+}
+
+async function removeRecipe() {
+  if (!confirm('Supprimer définitivement cette recette ?')) return
+  deleting.value = true
+  try {
+    await api(`/api/recipes/${id.value}`, { method: 'DELETE' })
+    router.push('/')
+  } catch {
+    deleting.value = false
+    error.value = 'Suppression impossible.'
+  }
+}
+
+onMounted(() => {
+  load()
+  loadMe()
+})
+onBeforeUnmount(() => clearTimeout(saveTimer))
+watch(id, load)
+</script>
+
+<style scoped>
+/* Cadres */
+.r-frame {
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 1rem;
+  padding: 1.25rem;
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+}
+
+/* Ligne d'ingrédient = bouton */
+.r-line,
+.r-step {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 0.75rem;
+  background: #fff;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.05s;
+}
+.r-line:hover,
+.r-step:hover {
+  border-color: rgba(0, 0, 0, 0.3);
+}
+.r-line:active,
+.r-step:active {
+  transform: scale(0.99);
+}
+.r-text {
+  flex: 1;
+}
+
+/* Pastille case à cocher */
+.r-check {
+  display: inline-flex;
+  height: 1.4rem;
+  width: 1.4rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #9ca3af;
+  border-radius: 0.4rem;
+  font-weight: 700;
+  color: #fff;
+  background: #fff;
+}
+.r-line-done {
+  background: #ecfdf5;
+  border-color: #34d399;
+}
+.r-line-done .r-check {
+  background: #10b981;
+  border-color: #10b981;
+}
+.r-line-done .r-text {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* Étape = bouton */
+.r-step-num {
+  display: inline-flex;
+  height: 1.7rem;
+  width: 1.7rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: #f3f4f6;
+  font-weight: 700;
+  border: 2px solid #d1d5db;
+}
+.r-step-done {
+  background: #ecfdf5;
+  border-color: #34d399;
+}
+.r-step-done .r-step-num {
+  background: #10b981;
+  border-color: #10b981;
+  color: #fff;
+}
+.r-step-done .r-text {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+</style>
