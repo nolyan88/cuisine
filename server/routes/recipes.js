@@ -1,4 +1,6 @@
-import { db } from '../db.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { db, DATA_DIR } from '../db.js';
 import { guessAisle } from '../aisles.js';
 
 function loadRecipe(id, userId) {
@@ -106,11 +108,11 @@ export default async function recipesRoutes(app) {
     return loadRecipe(id, req.user.id);
   });
 
-  // Suppression (admin) : efface aussi le contenu et les favoris liés
+  // Suppression (admin) : efface aussi le contenu, les favoris et la vidéo locale
   app.delete('/api/recipes/:id', { preHandler: app.requireAdmin }, async (req, reply) => {
     const id = Number(req.params.id);
-    if (!db.prepare('SELECT 1 FROM recipes WHERE id = ?').get(id))
-      return reply.code(404).send({ error: 'Recette introuvable' });
+    const row = db.prepare('SELECT video_file FROM recipes WHERE id = ?').get(id);
+    if (!row) return reply.code(404).send({ error: 'Recette introuvable' });
     const remove = db.transaction(() => {
       db.prepare('DELETE FROM ingredients WHERE recipe_id = ?').run(id);
       db.prepare('DELETE FROM steps WHERE recipe_id = ?').run(id);
@@ -118,6 +120,12 @@ export default async function recipesRoutes(app) {
       db.prepare('DELETE FROM recipes WHERE id = ?').run(id);
     });
     remove();
+    if (row.video_file) {
+      // path.basename : on ne supprime jamais en dehors de /data/videos
+      fs.promises
+        .unlink(path.join(DATA_DIR, 'videos', path.basename(row.video_file)))
+        .catch(() => {});
+    }
     return { ok: true };
   });
 
