@@ -267,7 +267,13 @@ async function load() {
 async function loadMe() {
   try {
     const me = await api('/api/me')
-    isAdmin.value = me?.role === 'admin' || me?.isAdmin === true
+    const u = me?.user || me || {}
+    isAdmin.value =
+      u.role === 'admin' ||
+      u.isAdmin === true ||
+      u.is_admin === true ||
+      me?.role === 'admin' ||
+      me?.isAdmin === true
   } catch {
     isAdmin.value = false
   }
@@ -368,6 +374,7 @@ async function removeRecipe() {
   try {
     await api(`/api/recipes/${id.value}`, { method: 'DELETE' })
     router.push('/')
+    window.dispatchEvent(new Event('recipes-changed'))
   } catch {
     deleting.value = false
     error.value = 'Suppression impossible.'
